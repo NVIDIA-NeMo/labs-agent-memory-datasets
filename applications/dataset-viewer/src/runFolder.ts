@@ -11,6 +11,8 @@ const metadataNames = new Set([
   "workflow-metadata.json",
   "metadata.json",
   "summary.json",
+  "qualification-run.json",
+  "report.json",
 ]);
 
 /** Native folder selection supplies relative paths and Files, never server filesystem paths. */
@@ -22,7 +24,11 @@ export async function importRunFolder(files: File[]): Promise<Inspection & { par
     const parts = file.webkitRelativePath.split("/");
     if (parts.shift() !== label || parts.some((part) => part.startsWith("."))) continue;
     const name = parts.at(-1)!;
-    if (parts.slice(0, -1).some((part) => !/^(dataset|stage-.*|snapshots|parquet-files|filter)$/.test(part)))
+    if (
+      parts
+        .slice(0, -1)
+        .some((part) => !/^(dataset|stage-.*|snapshots|parquet-files|filter|evidence|candidate-.*)$/.test(part))
+    )
       continue;
     if (name === "output.json" || /\.parquet$/i.test(name) || metadataNames.has(name))
       selected.set(parts.join("/"), file);

@@ -28,6 +28,7 @@ import {
   Title,
 } from "@mantine/core";
 import {
+  attemptRows,
   inspectRows,
   contentStatus,
   outcomeSources,
@@ -110,13 +111,9 @@ export function GenerationView({
   const stages = yieldRows(generation.metadata);
   const metrics = record(generation.metadata["metrics.json"]);
   const overall = record(record(metrics.yield_metrics).overall);
-  const storedAttempts = record(metrics.attempt_metrics).columns;
-  const attemptColumns = useMemo(
-    () =>
-      Array.isArray(storedAttempts)
-        ? storedAttempts.map(record)
-        : summarizeAttempts(entries.map((e) => e.row)),
-    [storedAttempts, entries],
+  const { rows: attemptColumns, fromMetrics: storedAttempts } = useMemo(
+    () => attemptRows(generation.metadata, summarizeAttempts(entries.map((e) => e.row))),
+    [generation.metadata, entries],
   );
   function rowLabel(i: number) {
     const { row: r, outcome, stage } = entries[i];
@@ -204,7 +201,7 @@ export function GenerationView({
         <section aria-label="Generation attempts">
           <Title order={3}>Generation attempts</Title>
           <Text size="sm" c="dimmed">
-            {Array.isArray(storedAttempts)
+            {storedAttempts
               ? "Run artifacts: each column is counted at its first stage, including persisted rejected candidates."
               : "Loaded rows only: these averages describe the current artifact selection."}{" "}
             Counts cover complete column candidates, including initial generation, corrections, and restarts.

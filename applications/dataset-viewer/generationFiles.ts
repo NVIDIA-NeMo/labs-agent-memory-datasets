@@ -14,6 +14,8 @@ const metadataNames = new Set([
   "workflow-metadata.json",
   "metadata.json",
   "summary.json",
+  "qualification-run.json",
+  "report.json",
 ]);
 const rowFile = (name: string) => /\.parquet$/i.test(name) || name === "output.json";
 const inside = (root: string, file: string) => {
@@ -70,7 +72,10 @@ export class GenerationFiles {
           a.name.localeCompare(b.name),
         )) {
           const file = path.join(dir, entry.name);
-          if (entry.isDirectory() && /^(dataset|stage-.*|parquet-files|filter|snapshots)$/.test(entry.name))
+          if (
+            entry.isDirectory() &&
+            /^(dataset|stage-.*|parquet-files|filter|snapshots|evidence|candidate-.*)$/.test(entry.name)
+          )
             await walk(file, depth - 1);
           else if (entry.isFile() && (rowFile(entry.name) || metadataNames.has(entry.name))) {
             generation.artifacts.push({

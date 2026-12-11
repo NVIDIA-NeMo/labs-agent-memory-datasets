@@ -148,7 +148,58 @@ export async function importDataset(file: File): Promise<unknown> {
   return data;
 }
 
-export function yieldRows(metadata: Record<string, unknown>) {
+export interface YieldRow {
+  stage: string;
+  input: unknown;
+  forwarded: unknown;
+  rejected: unknown;
+  rate: unknown;
+  duration: unknown;
+  execution?: string;
+}
+
+export interface DurationSummary {
+  active_sec: number;
+  reused_sec: number;
+  total_sec: number;
+}
+
+export interface QualityCriterionSummary {
+  gate: string;
+  criterion: string;
+  passed_count: number;
+  failed_count: number;
+  invalid_count: number;
+  evaluated_count: number;
+  average_score: number | null;
+  min_score?: number;
+}
+
+export interface QualityGateSummary {
+  gate: string;
+  accepted_count: number;
+  rejected_count: number;
+  evaluated_count: number;
+  criteria: QualityCriterionSummary[];
+}
+
+export interface AttemptSummaryRow {
+  column: string;
+  stage?: string;
+  row_count: number;
+  recorded_count: number;
+  total_attempts: number;
+  average_attempts: number | null;
+}
+
+export interface QualificationSummary {
+  status: string;
+  score: number | null;
+  reason: string | null;
+  report: string | null;
+}
+
+export function yieldRows(metadata: Record<string, unknown>): YieldRow[] {
   const metrics = record(metadata["metrics.json"]);
   const current = record(metrics.yield_metrics);
   const legacy = record(metadata["yield-summary.json"]);
@@ -161,15 +212,133 @@ export function yieldRows(metadata: Record<string, unknown>) {
     : Array.isArray(workflow.stages)
       ? workflow.stages
       : [];
-  return stages.map((s) => ({
-    stage: String(s.stage ?? s.name ?? "Unknown"),
-    input: s.input_count ?? s.input,
-    forwarded: s.forwarded_count ?? s.forwarded,
-    rejected: s.rejected_count ?? s.rejected,
-    rate: s.yield_rate,
-    duration: record(timing.find((t) => (record(t).stage ?? record(t).name) === (s.stage ?? s.name)))
-      .duration_sec,
-  }));
+  return stages.map((s) => {
+    const stageTiming = record(
+      timing.find((t) => (record(t).stage ?? record(t).name) === (s.stage ?? s.name)),
+    );
+    return {
+      stage: String(s.stage ?? s.name ?? "Unknown"),
+      input: s.input_count ?? s.input,
+      forwarded: s.forwarded_count ?? s.forwarded,
+      rejected: s.rejected_count ?? s.rejected,
+      rate: s.yield_rate,
+      duration: stageTiming.duration_sec,
+      execution: typeof stageTiming.execution === "string" ? stageTiming.execution : undefined,
+    };
+  });
+}
+
+export function durationSummary(metadata: Record<string, unknown>): DurationSummary | null {
+  const overall = record(record(record(metadata["metrics.json"]).duration_metrics).overall);
+  if (typeof overall.total_sec !== "number") return null;
+  return {
+    active_sec: typeof overall.active_sec === "number" ? overall.active_sec : 0,
+    reused_sec: typeof overall.reused_sec === "number" ? overall.reused_sec : 0,
+    total_sec: overall.total_sec,
+  };
+}
+
+export function qualityGateMetrics(metadata: Record<string, unknown>): QualityGateSummary[] {
+  const metrics = record(metadata["metrics.json"]);
+  const gates = record(metrics.quality_metrics).gates;
+  if (!Array.isArray(gates)) return [];
+  return gates.map((rawGate) => {
+    const gateObj = record(rawGate);
+    const gateName = String(gateObj.gate ?? "Unknown gate");
+    const accepted = Number(gateObj.accepted_count ?? 0);
+    const rejected = Number(gateObj.rejected_count ?? 0);
+    const evaluated = Number(gateObj.evaluated_count ?? accepted + rejected);
+    const rawCriteria = Array.isArray(gateObj.criteria) ? gateObj.criteria.map(record) : [];
+    const criteria: QualityCriterionSummary[] = rawCriteria.map((c) => {
+      const passed = Number(c.passed_count ?? 0);
+      const failed = Number(c.failed_count ?? 0);
+      const invalid = Number(c.invalid_count ?? 0);
+      return {
+        gate: gateName,
+        criterion: String(c.criterion ?? c.name ?? "criterion"),
+        passed_count: passed,
+        failed_count: failed,
+        invalid_count: invalid,
+        evaluated_count: Number(c.evaluated_count ?? passed + failed + invalid),
+        average_score: typeof c.average_score === "number" ? c.average_score : null,
+        min_score: typeof c.min_score === "number" ? c.min_score : undefined,
+      };
+    });
+    return {
+      gate: gateName,
+      accepted_count: accepted,
+      rejected_count: rejected,
+      evaluated_count: evaluated,
+      criteria,
+    };
+  });
+}
+
+/** Normalize run-level attempt metrics (handling ColumnAttemptMetric omitting recorded_count). */
+export function attemptRows(
+  metadata: Record<string, unknown>,
+  fallback: AttemptSummaryRow[],
+): { rows: AttemptSummaryRow[]; fromMetrics: boolean } {
+  const stored = record(record(metadata["metrics.json"]).attempt_metrics).columns;
+  if (!Array.isArray(stored)) return { rows: fallback, fromMetrics: false };
+  return {
+    fromMetrics: true,
+    rows: stored.map((raw) => {
+      const col = record(raw);
+      const rowCount = Number(col.row_count ?? 0);
+      const recordedCount =
+        typeof col.recorded_count === "number" ? col.recorded_count : rowCount;
+      const totalAttempts = Number(col.total_attempts ?? 0);
+      return {
+        column: String(col.column ?? ""),
+        stage: typeof col.stage === "string" ? col.stage : undefined,
+        row_count: rowCount,
+        recorded_count: recordedCount,
+        total_attempts: totalAttempts,
+        average_attempts:
+          typeof col.average_attempts === "number"
+            ? col.average_attempts
+            : recordedCount > 0
+              ? totalAttempts / recordedCount
+              : null,
+      };
+    }),
+  };
+}
+
+export function rowTitle(row: RecordRow, index?: number): string {
+  const title = record(row.dataset_task).title ?? record(row.blueprint).title;
+  if (typeof title === "string" && title.trim()) return title.trim();
+  if (typeof row.scenario_description === "string" && row.scenario_description.trim()) {
+    const firstLine = row.scenario_description
+      .trim()
+      .split(/\r?\n/)[0]
+      .replace(/^#+\s*/, "")
+      .trim();
+    if (firstLine) return firstLine.length > 84 ? `${firstLine.slice(0, 81)}…` : firstLine;
+  }
+  if (typeof row.input_id === "string" && row.input_id.trim()) return row.input_id.trim();
+  return index !== undefined ? `Row ${index + 1}` : "Generation row";
+}
+
+export function rowIdentifier(row: RecordRow, index: number): string {
+  if (typeof row.input_id === "string" && row.input_id.trim()) return row.input_id.trim();
+  const taskId = record(row.dataset_task).task_id;
+  if (typeof taskId === "string" && taskId.trim()) return taskId.trim();
+  return `row-${index + 1}`;
+}
+
+export function qualificationSummary(row: RecordRow): QualificationSummary | null {
+  if (row.qualification == null || typeof row.qualification !== "object" || Array.isArray(row.qualification))
+    return null;
+  const q = record(row.qualification);
+  if (!q.status && q.score == null && !q.reason && !q.report) return null;
+  return {
+    status: String(q.status ?? "unknown"),
+    score: typeof q.score === "number" ? q.score : null,
+    reason: typeof q.reason === "string" ? q.reason : null,
+    report: typeof q.report === "string" ? q.report : null,
+  };
 }
 export function percent(value: unknown): string {
   return typeof value === "number" && Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : "—";
