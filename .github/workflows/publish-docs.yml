@@ -1,0 +1,88 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Publishes the documentation to docs.nvidia.com/nemotron-labs/memory-datasets on release tags (v0.1.0, v0.1.0.1) and docs-only tags (docs-v0.1.0-1).
+# Runs the check-docs workflow first and publishes only if it passes.
+# Requires the DOCS_FERN_TOKEN secret and a `production` environment with required reviewers and allowed tags.
+# Prerelease tags such as v0.1.0.dev1 or v0.1.0-rc1 do not match these filters.
+
+name: publish-docs
+
+on:
+  push:
+    tags:
+      # Engineering release tag, e.g. v0.1.0 or v0.1.0.1
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+.[0-9]+'
+      # Docs-only update after a release, e.g. docs-v0.1.0-1
+      - 'docs-v[0-9]+.[0-9]+.[0-9]+-[0-9]+'
+      - 'docs-v[0-9]+.[0-9]+.[0-9]+.[0-9]+-[0-9]+'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# Prevent overlapping runs (checks and publish).
+# GitHub keeps at most one pending run and can replace it with a newer run.
+# This does not enforce increasing release versions.
+concurrency:
+  group: publish-docs
+  cancel-in-progress: false
+
+jobs:
+  check:
+    # Manual runs may only publish from the default branch or a tag; anything else is skipped.
+    if: github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch
+    uses: ./.github/workflows/check-docs.yml
+    secrets:
+      DOCS_FERN_TOKEN: ${{ secrets.DOCS_FERN_TOKEN }}
+
+  run:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Create this environment in the repository settings and add required reviewers or tag and branch rules to gate production publishes.
+    environment: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '22'
+
+      - name: Install Fern CLI tool
+        shell: bash
+        run: |
+          VERSION=$(jq -er '.version | select(type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' fern/fern.config.json) || {
+            echo "::error::Set version to an exact x.y.z CLI version in fern/fern.config.json."
+            exit 1
+          }
+          npm install -g "fern-api@$VERSION"
+
+      - name: Pin repository links to this revision
+        env:
+          REF: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+        run: python3 scripts/pin_docs_links.py --repo "$GITHUB_REPOSITORY" --ref "$REF"
+
+      - name: Publish docs
+        env:
+          FERN_TOKEN: ${{ secrets.DOCS_FERN_TOKEN }}
+        run: |
+          : "${FERN_TOKEN:?Set the DOCS_FERN_TOKEN secret before deploying.}"
+          fern generate --docs --log-level debug

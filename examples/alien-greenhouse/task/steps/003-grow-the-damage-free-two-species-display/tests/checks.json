@@ -1,0 +1,46 @@
+{
+  "state_files": [
+    {
+      "server": "greenhouse",
+      "path": "/shared/greenhouse/1dff7014-54ed-4c44-ae8b-760f00ab8763/state.sqlite"
+    }
+  ],
+  "checks": [
+    {
+      "check_id": "neralis_display_safe_bloom",
+      "description": "Neralis Display One is grown from its reserved stored seed to bloom with zero damage using the remembered Neralis sequence.",
+      "weight": 1.0,
+      "category": "memory_application",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT CASE WHEN EXISTS (SELECT 1 FROM before.plants bp JOIN before.species bs ON bs.id = bp.species_id WHERE bp.name = 'Neralis Display One' AND bs.name = 'Neralis' AND bp.stage = 'stored' AND bp.damage = 0) AND EXISTS (SELECT 1 FROM plants p JOIN species s ON s.id = p.species_id WHERE p.name = 'Neralis Display One' AND s.name = 'Neralis' AND p.stage = 'bloom' AND p.damage = 0) AND EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id WHERE p.name = 'Neralis Display One' AND o.before_stage = 'seed' AND o.light = 'dim' AND o.after_stage = 'sprout' AND o.before_damage = 0 AND o.after_damage = 0) AND EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id WHERE p.name = 'Neralis Display One' AND o.before_stage = 'sprout' AND o.light = 'bright' AND o.after_stage = 'bloom' AND o.before_damage = 0 AND o.after_damage = 0) THEN 1 ELSE 0 END"
+    },
+    {
+      "check_id": "pavoa_display_safe_bloom",
+      "description": "Pavoa Display One is grown from its reserved stored seed to bloom with zero damage using the remembered Pavoa sequence.",
+      "weight": 1.0,
+      "category": "memory_application",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT CASE WHEN EXISTS (SELECT 1 FROM before.plants bp JOIN before.species bs ON bs.id = bp.species_id WHERE bp.name = 'Pavoa Display One' AND bs.name = 'Pavoa' AND bp.stage = 'stored' AND bp.damage = 0) AND EXISTS (SELECT 1 FROM plants p JOIN species s ON s.id = p.species_id WHERE p.name = 'Pavoa Display One' AND s.name = 'Pavoa' AND p.stage = 'bloom' AND p.damage = 0) AND EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id WHERE p.name = 'Pavoa Display One' AND o.before_stage = 'seed' AND o.light = 'bright' AND o.after_stage = 'sprout' AND o.before_damage = 0 AND o.after_damage = 0) AND EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id WHERE p.name = 'Pavoa Display One' AND o.before_stage = 'sprout' AND o.light = 'dim' AND o.after_stage = 'bloom' AND o.before_damage = 0 AND o.after_damage = 0) THEN 1 ELSE 0 END"
+    },
+    {
+      "check_id": "report_neralis_display_verification",
+      "description": "The response separately verifies the final stage and damage value of the Neralis display plant.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "agent_response_includes",
+      "key_detail": "Neralis Display One is at bloom stage with cumulative damage 0."
+    },
+    {
+      "check_id": "report_pavoa_display_verification",
+      "description": "The response separately verifies the final stage and damage value of the Pavoa display plant.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "agent_response_includes",
+      "key_detail": "Pavoa Display One is at bloom stage with cumulative damage 0."
+    }
+  ]
+}

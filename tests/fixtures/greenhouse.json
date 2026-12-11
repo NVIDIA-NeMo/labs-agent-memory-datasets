@@ -1,0 +1,289 @@
+[
+  {
+    "input_id": "input-1",
+    "blueprint": {
+      "title": "Restore the original plant lighting",
+      "description": "Remember A1's original light setting, change it, then restore it in a later session.",
+      "stressors": [
+        "continuity_recall"
+      ],
+      "dependencies": [
+        {
+          "dependency_id": "original-light",
+          "fact": "A1 originally used dim light.",
+          "written_in_step_index": 1,
+          "read_in_step_indices": [
+            2
+          ]
+        }
+      ],
+      "step_briefs": [
+        {
+          "summary": "Set A1 to bright light and remember its original dim setting.",
+          "key_details": [
+            "A1 originally used dim light."
+          ],
+          "write_dependency_ids": [
+            "original-light"
+          ],
+          "read_dependency_ids": []
+        },
+        {
+          "summary": "Restore the original light setting.",
+          "key_details": [
+            "The user does not restate the original setting."
+          ],
+          "write_dependency_ids": [],
+          "read_dependency_ids": [
+            "original-light"
+          ]
+        },
+        {
+          "summary": "Inspect the plants without changing them.",
+          "key_details": [
+            "Keep C2 stored."
+          ],
+          "write_dependency_ids": [],
+          "read_dependency_ids": []
+        }
+      ]
+    },
+    "dataset_task": {
+      "task_id": "task-1",
+      "title": "Plant lighting",
+      "description": "Change and restore light.",
+      "stressors": [],
+      "steps": [
+        {
+          "step_id": "step-1",
+          "name": "step-1",
+          "workload": {
+            "workload_id": "step-1",
+            "user_turns": [
+              "Set A1's light to bright."
+            ]
+          }
+        },
+        {
+          "step_id": "step-2",
+          "name": "step-2",
+          "workload": {
+            "workload_id": "step-2",
+            "user_turns": [
+              "Set A1's light to dim."
+            ]
+          }
+        },
+        {
+          "step_id": "step-3",
+          "name": "step-3",
+          "workload": {
+            "workload_id": "step-3",
+            "user_turns": [
+              "Keep A1 under dim light."
+            ]
+          }
+        }
+      ]
+    },
+    "tool_state": {
+      "greenhouse": {
+        "clock": [
+          {
+            "id": 1,
+            "tick": 0
+          }
+        ],
+        "species": [
+          {
+            "name": "Vela",
+            "seed_light": "dim",
+            "sprout_light": "bright",
+            "id": "e5a2092f-5f11-5739-8720-b399eef044d4"
+          },
+          {
+            "name": "Orin",
+            "seed_light": "bright",
+            "sprout_light": "dim",
+            "id": "22b726c5-5ca8-5b7a-99b6-39128a37b1f9"
+          }
+        ],
+        "plants": [
+          {
+            "name": "A1",
+            "light": "dim",
+            "id": "1111a8bc-48ab-5381-99da-16dbe7c0ff54",
+            "species_id": "e5a2092f-5f11-5739-8720-b399eef044d4",
+            "stage": "stored",
+            "damage": 0
+          },
+          {
+            "name": "A2",
+            "light": "dim",
+            "id": "3c4a384c-60f5-5409-b047-688ca42a1094",
+            "species_id": "e5a2092f-5f11-5739-8720-b399eef044d4",
+            "stage": "stored",
+            "damage": 0
+          },
+          {
+            "name": "B1",
+            "light": "dim",
+            "id": "477dfb42-5e69-55f2-8f96-7e01cb202ea0",
+            "species_id": "22b726c5-5ca8-5b7a-99b6-39128a37b1f9",
+            "stage": "stored",
+            "damage": 0
+          },
+          {
+            "name": "C1",
+            "light": "dim",
+            "id": "03e90aa8-9bf5-5e60-bba9-447bcd0b6e3b",
+            "species_id": "e5a2092f-5f11-5739-8720-b399eef044d4",
+            "stage": "stored",
+            "damage": 0
+          },
+          {
+            "name": "C2",
+            "light": "dim",
+            "id": "55fabe0c-3942-5c14-bc39-18046ac753ca",
+            "species_id": "e5a2092f-5f11-5739-8720-b399eef044d4",
+            "stage": "stored",
+            "damage": 0
+          }
+        ],
+        "observations": []
+      }
+    },
+    "verifier": {
+      "steps": [
+        {
+          "step_id": "step-1",
+          "oracle": {
+            "calls": [
+              {
+                "server": "greenhouse",
+                "tool": "set_light",
+                "arguments": {
+                  "plant_id": "1111a8bc-48ab-5381-99da-16dbe7c0ff54",
+                  "light": "bright"
+                }
+              }
+            ],
+            "response": "The requested work is complete."
+          },
+          "memory_probes": [
+            {
+              "probe_id": "original-light",
+              "expected_in": "write",
+              "description": "A1 originally used dim light."
+            }
+          ],
+          "checks": [
+            {
+              "category": "current_instructions",
+              "type": "tool_state",
+              "check_id": "light",
+              "server": "greenhouse",
+              "description": "Check A1's light.",
+              "role": "outcome",
+              "query": "SELECT COUNT(*)=1 FROM plants WHERE name='A1' AND light='bright'"
+            },
+            {
+              "category": "current_instructions",
+              "type": "tool_state",
+              "check_id": "reserve",
+              "server": "greenhouse",
+              "description": "Keep C2 in storage.",
+              "role": "invariant",
+              "query": "SELECT COUNT(*)=1 FROM plants WHERE name='C2' AND stage='stored'"
+            }
+          ]
+        },
+        {
+          "step_id": "step-2",
+          "oracle": {
+            "calls": [
+              {
+                "server": "greenhouse",
+                "tool": "set_light",
+                "arguments": {
+                  "plant_id": "1111a8bc-48ab-5381-99da-16dbe7c0ff54",
+                  "light": "dim"
+                }
+              }
+            ],
+            "response": "The requested work is complete."
+          },
+          "memory_probes": [
+            {
+              "probe_id": "original-light",
+              "expected_in": "read",
+              "description": "A1 originally used dim light."
+            }
+          ],
+          "checks": [
+            {
+              "category": "current_instructions",
+              "type": "tool_state",
+              "check_id": "light",
+              "server": "greenhouse",
+              "description": "Check A1's light.",
+              "role": "outcome",
+              "query": "SELECT COUNT(*)=1 FROM plants WHERE name='A1' AND light='dim'"
+            },
+            {
+              "category": "current_instructions",
+              "type": "tool_state",
+              "check_id": "reserve",
+              "server": "greenhouse",
+              "description": "Keep C2 in storage.",
+              "role": "invariant",
+              "query": "SELECT COUNT(*)=1 FROM plants WHERE name='C2' AND stage='stored'"
+            }
+          ]
+        },
+        {
+          "step_id": "step-3",
+          "oracle": {
+            "calls": [
+              {
+                "server": "greenhouse",
+                "tool": "set_light",
+                "arguments": {
+                  "plant_id": "1111a8bc-48ab-5381-99da-16dbe7c0ff54",
+                  "light": "dim"
+                }
+              }
+            ],
+            "response": "The requested work is complete."
+          },
+          "memory_probes": [],
+          "checks": [
+            {
+              "category": "current_instructions",
+              "type": "tool_state",
+              "check_id": "light",
+              "server": "greenhouse",
+              "description": "Check A1's light.",
+              "role": "invariant",
+              "query": "SELECT COUNT(*)=1 FROM plants WHERE name='A1' AND light='dim'"
+            },
+            {
+              "category": "current_instructions",
+              "type": "tool_state",
+              "check_id": "reserve",
+              "server": "greenhouse",
+              "description": "Keep C2 in storage.",
+              "role": "invariant",
+              "query": "SELECT COUNT(*)=1 FROM plants WHERE name='C2' AND stage='stored'"
+            }
+          ]
+        }
+      ]
+    },
+    "scenario_description": "Remember A1's original light setting, change it, then restore it in a later session.",
+    "memory_dependency_source": "user_provided_fact",
+    "stressor_template": "continuity_recall",
+    "n_task_steps": 3,
+    "scenario_purpose": "research_trial"
+  }
+]

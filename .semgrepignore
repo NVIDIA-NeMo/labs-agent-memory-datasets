@@ -1,0 +1,2 @@
+# Override Semgrep defaults so tests are scanned; .gitignore still applies.
+.semgrep/

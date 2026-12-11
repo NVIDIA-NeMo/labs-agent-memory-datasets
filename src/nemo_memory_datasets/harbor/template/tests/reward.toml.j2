@@ -1,0 +1,6 @@
+[[reward]]
+{% if name is not none %}
+name = {{ name | tojson }}
+{% endif %}
+aggregation = "weighted-mean"
+weights = { {% for name, weight in weights.items() %}{{ name | tojson }} = {{ weight }}{% if not loop.last %}, {% endif %}{% endfor %} }

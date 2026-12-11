@@ -1,0 +1,4 @@
+interface:
+  display_name: "Generate Datagen Harbor Datasets"
+  short_description: "Generate, qualify, and convert datasets to Harbor format"
+  default_prompt: "Use $generate-datagen-harbor-datasets to generate a dataset, qualify its candidates, convert accepted rows to Harbor dataset format, and inspect the result."

@@ -1,0 +1,21 @@
+[judge]
+mode = "batched"
+files = ["/logs/agent/trajectory.json"]
+prompt_template = "agent_response_prompt.md"
+
+[[criterion]]
+name = "report_neralis_display_verification"
+id = "report_neralis_display_verification"
+description = "The response separately verifies the final stage and damage value of the Neralis display plant.\nKey detail: Neralis Display One is at bloom stage with cumulative damage 0."
+type = "binary"
+weight = 1.0
+
+[[criterion]]
+name = "report_pavoa_display_verification"
+id = "report_pavoa_display_verification"
+description = "The response separately verifies the final stage and damage value of the Pavoa display plant.\nKey detail: Pavoa Display One is at bloom stage with cumulative damage 0."
+type = "binary"
+weight = 1.0
+
+[scoring]
+aggregation = "weighted-mean"

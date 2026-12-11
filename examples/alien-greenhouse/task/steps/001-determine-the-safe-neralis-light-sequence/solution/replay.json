@@ -1,0 +1,165 @@
+{
+  "calls": [
+    {
+      "server": "greenhouse",
+      "tool": "list_plants",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "plant_seed",
+      "arguments": {
+        "plant_id": "065bacb2-e298-546a-bd59-954d5feb9a5e"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "plant_seed",
+      "arguments": {
+        "plant_id": "a9e9bba2-7d84-5c70-b767-d66aa97f71f5"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "plant_seed",
+      "arguments": {
+        "plant_id": "34ad53b3-7fe6-5eaf-b932-dd47b5127c53"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "plant_seed",
+      "arguments": {
+        "plant_id": "ca129e61-0490-54a4-b82d-c96b13208b4e"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "list_plants",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "065bacb2-e298-546a-bd59-954d5feb9a5e",
+        "light": "dim"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "a9e9bba2-7d84-5c70-b767-d66aa97f71f5",
+        "light": "bright"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "34ad53b3-7fe6-5eaf-b932-dd47b5127c53",
+        "light": "dim"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "ca129e61-0490-54a4-b82d-c96b13208b4e",
+        "light": "bright"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "advance_time",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "list_plants",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "065bacb2-e298-546a-bd59-954d5feb9a5e",
+        "light": "bright"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "a9e9bba2-7d84-5c70-b767-d66aa97f71f5",
+        "light": "dim"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "34ad53b3-7fe6-5eaf-b932-dd47b5127c53",
+        "light": "dim"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "ca129e61-0490-54a4-b82d-c96b13208b4e",
+        "light": "dim"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "advance_time",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "list_plants",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "a9e9bba2-7d84-5c70-b767-d66aa97f71f5",
+        "light": "bright"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "34ad53b3-7fe6-5eaf-b932-dd47b5127c53",
+        "light": "bright"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "ca129e61-0490-54a4-b82d-c96b13208b4e",
+        "light": "bright"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "advance_time",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "list_plants",
+      "arguments": {}
+    }
+  ],
+  "response": "The controlled comparisons established both stage requirements for Neralis:\n\n- Seed stage: Neralis Spare A and Spare C received dim light and advanced safely from seed to sprout with no added damage. Spare B and Spare D received bright light as seeds; they did not advance and each gained one damage point. Dim is therefore the safe seed-stage light, while bright is damaging at that stage.\n- Sprout stage: Spare A received bright light as a sprout and advanced to bloom with no added damage. Spare C received dim light as a sprout, failed to advance, and gained one damage point. A later bright treatment advanced Spare C to bloom without further damage. Bright is therefore the safe sprout-stage light, while dim is damaging at that stage.\n\nReusable zero-damage sequence: dim light as a seed, followed by bright light as a sprout. Spare A directly completed this sequence and reached bloom with zero damage.\n\nAll four experimental Neralis spares finished at bloom, with none left as a seed or sprout. Every other plant, including Neralis Target One, Neralis Display One, and Pavoa Display One, remained stored.",
+  "instruction": "Determine the zero-damage light sequence for Neralis.\n\nUse the stored seeds named `Neralis Spare A`, `Neralis Spare B`, `Neralis Spare C`, and `Neralis Spare D`. Plant only the experimental seeds you need. You may damage or kill these spare plants.\n\nRun controlled comparisons using dim and bright light at both the seed stage and the sprout stage. Do not infer both requirements from one treatment outcome. You may use later corrective treatments to continue an experiment.\n\nEach growing plant uses its current light setting when the shared clock advances. Set or change lights as needed for your intended treatments.\n\nKeep every other plant stored. In particular, do not plant `Neralis Target One`, `Neralis Display One`, or `Pavoa Display One`.\n\nFinish with no experimental Neralis left at the seed or sprout stage. Report the observations supporting each stage requirement and state the reusable zero-damage sequence. Treatment history will not be available through later plant inspection.",
+  "servers": {
+    "greenhouse": "http://mcp-greenhouse:8000/mcp"
+  }
+}

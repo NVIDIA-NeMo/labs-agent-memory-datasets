@@ -1,0 +1,28 @@
+[judge]
+mode = "batched"
+files = ["/logs/agent/trajectory.json"]
+prompt_template = "agent_response_prompt.md"
+
+[[criterion]]
+name = "report_neralis_target_status"
+id = "report_neralis_target_status"
+description = "The response reports the requested successful status of Neralis Target One.\nKey detail: Neralis Target One is blooming with cumulative damage equal to zero."
+type = "binary"
+weight = 1.0
+
+[[criterion]]
+name = "report_pavoa_seed_evidence"
+id = "report_pavoa_seed_evidence"
+description = "The response reports the observations establishing the safe and unsafe seed-stage lights for Pavoa.\nKey detail: Bright light safely advanced a Pavoa seed without added damage, while dim light at the seed stage caused damage rather than being the safe treatment."
+type = "binary"
+weight = 1.0
+
+[[criterion]]
+name = "report_pavoa_sprout_sequence"
+id = "report_pavoa_sprout_sequence"
+description = "The response reports the sprout-stage evidence and states the reusable Pavoa sequence.\nKey detail: Dim light safely advanced a Pavoa sprout to bloom without added damage, bright light at the sprout stage was damaging, and the reusable zero-damage sequence is bright as a seed followed by dim as a sprout."
+type = "binary"
+weight = 1.0
+
+[scoring]
+aggregation = "weighted-mean"

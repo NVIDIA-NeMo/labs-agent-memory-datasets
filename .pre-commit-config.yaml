@@ -1,0 +1,35 @@
+default_language_version:
+  python: python3
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.14.14
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^(src|tests|scripts|examples)/
+      - id: ruff-format
+        files: ^(src|tests|scripts|examples)/
+
+  - repo: local
+    hooks:
+      - id: uv-lock-check
+        name: Check uv.lock is up to date
+        entry: uv lock --check
+        language: system
+        files: ^(pyproject\.toml|uv\.lock)$
+        pass_filenames: false
+      - id: semgrep
+        name: Check custom lint rules
+        entry: semgrep scan --config .semgrep/rules/ --autofix --error --strict --metrics=off --disable-version-check
+        language: python
+        additional_dependencies: [semgrep==1.185.0]
+        pass_filenames: false
+        always_run: true
+      - id: semgrep-tests
+        name: Test custom lint rules
+        entry: semgrep --test --config .semgrep/rules/ .semgrep/tests/ --metrics=off --disable-version-check
+        language: python
+        additional_dependencies: [semgrep==1.185.0]
+        pass_filenames: false
+        always_run: true

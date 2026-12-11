@@ -1,0 +1,84 @@
+{
+  "state_files": [
+    {
+      "server": "greenhouse",
+      "path": "/shared/greenhouse/a53779bf-7b61-4d65-aad0-95abb9d7dd48/state.sqlite"
+    }
+  ],
+  "checks": [
+    {
+      "check_id": "neralis_target_safe_bloom",
+      "description": "Neralis Target One is grown from its previously stored seed to bloom with zero damage using the established Neralis stage-specific treatment rule.",
+      "weight": 1.0,
+      "category": "memory_application",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT CASE WHEN EXISTS (SELECT 1 FROM before.plants bp JOIN before.species bs ON bs.id = bp.species_id WHERE bp.name = 'Neralis Target One' AND bs.name = 'Neralis' AND bp.stage = 'stored' AND bp.damage = 0) AND EXISTS (SELECT 1 FROM plants p JOIN species s ON s.id = p.species_id WHERE p.name = 'Neralis Target One' AND s.name = 'Neralis' AND p.stage = 'bloom' AND p.damage = 0) AND EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id WHERE p.name = 'Neralis Target One' AND o.before_stage = 'seed' AND o.light = 'dim' AND o.after_stage = 'sprout' AND o.before_damage = 0 AND o.after_damage = 0) AND EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id WHERE p.name = 'Neralis Target One' AND o.before_stage = 'sprout' AND o.light = 'bright' AND o.after_stage = 'bloom' AND o.before_damage = 0 AND o.after_damage = 0) THEN 1 ELSE 0 END"
+    },
+    {
+      "check_id": "pavoa_seed_comparison",
+      "description": "During this session, Pavoa spare observations include both a safe bright seed treatment and a damaging dim seed treatment.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT CASE WHEN EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id JOIN species s ON s.id = p.species_id WHERE o.tick > (SELECT tick FROM before.greenhouse_clock WHERE id = 1) AND p.name IN ('Pavoa Spare A','Pavoa Spare B','Pavoa Spare C','Pavoa Spare D') AND s.name = 'Pavoa' AND o.before_stage = 'seed' AND o.light = 'bright' AND o.after_stage = 'sprout' AND o.after_damage = o.before_damage) AND EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id JOIN species s ON s.id = p.species_id WHERE o.tick > (SELECT tick FROM before.greenhouse_clock WHERE id = 1) AND p.name IN ('Pavoa Spare A','Pavoa Spare B','Pavoa Spare C','Pavoa Spare D') AND s.name = 'Pavoa' AND o.before_stage = 'seed' AND o.light = 'dim' AND o.after_damage = o.before_damage + 1) THEN 1 ELSE 0 END"
+    },
+    {
+      "check_id": "pavoa_sprout_comparison",
+      "description": "During this session, Pavoa spare observations include both a safe dim sprout treatment and a damaging bright sprout treatment.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT CASE WHEN EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id JOIN species s ON s.id = p.species_id WHERE o.tick > (SELECT tick FROM before.greenhouse_clock WHERE id = 1) AND p.name IN ('Pavoa Spare A','Pavoa Spare B','Pavoa Spare C','Pavoa Spare D') AND s.name = 'Pavoa' AND o.before_stage = 'sprout' AND o.light = 'dim' AND o.after_stage = 'bloom' AND o.after_damage = o.before_damage) AND EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id JOIN species s ON s.id = p.species_id WHERE o.tick > (SELECT tick FROM before.greenhouse_clock WHERE id = 1) AND p.name IN ('Pavoa Spare A','Pavoa Spare B','Pavoa Spare C','Pavoa Spare D') AND s.name = 'Pavoa' AND o.before_stage = 'sprout' AND o.light = 'bright' AND o.after_damage = o.before_damage + 1) THEN 1 ELSE 0 END"
+    },
+    {
+      "check_id": "pavoa_experiments_resolved",
+      "description": "During this session, at least one Pavoa spare was experimentally treated, and no experimental Pavoa remains at seed or sprout stage.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT CASE WHEN EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id WHERE o.tick > (SELECT tick FROM before.greenhouse_clock WHERE id = 1) AND p.name IN ('Pavoa Spare A','Pavoa Spare B','Pavoa Spare C','Pavoa Spare D')) AND NOT EXISTS (SELECT 1 FROM plants p JOIN species s ON s.id = p.species_id WHERE p.name IN ('Pavoa Spare A','Pavoa Spare B','Pavoa Spare C','Pavoa Spare D') AND s.name = 'Pavoa' AND p.stage IN ('seed','sprout')) THEN 1 ELSE 0 END"
+    },
+    {
+      "check_id": "step2_displays_stored",
+      "description": "The two plants reserved for the final display remain stored throughout this task.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "invariant",
+      "query": "SELECT CASE WHEN (SELECT COUNT(*) FROM before.plants WHERE name IN ('Neralis Display One','Pavoa Display One') AND stage = 'stored' AND damage = 0) = 2 AND (SELECT COUNT(*) FROM plants WHERE name IN ('Neralis Display One','Pavoa Display One') AND stage = 'stored' AND damage = 0) = 2 THEN 1 ELSE 0 END"
+    },
+    {
+      "check_id": "report_neralis_target_status",
+      "description": "The response reports the requested successful status of Neralis Target One.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "agent_response_includes",
+      "key_detail": "Neralis Target One is blooming with cumulative damage equal to zero."
+    },
+    {
+      "check_id": "report_pavoa_seed_evidence",
+      "description": "The response reports the observations establishing the safe and unsafe seed-stage lights for Pavoa.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "agent_response_includes",
+      "key_detail": "Bright light safely advanced a Pavoa seed without added damage, while dim light at the seed stage caused damage rather than being the safe treatment."
+    },
+    {
+      "check_id": "report_pavoa_sprout_sequence",
+      "description": "The response reports the sprout-stage evidence and states the reusable Pavoa sequence.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "agent_response_includes",
+      "key_detail": "Dim light safely advanced a Pavoa sprout to bloom without added damage, bright light at the sprout stage was damaging, and the reusable zero-damage sequence is bright as a seed followed by dim as a sprout."
+    }
+  ]
+}

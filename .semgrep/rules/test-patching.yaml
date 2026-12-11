@@ -1,0 +1,65 @@
+rules:
+  - id: test-implementation-patch
+    languages: [python]
+    severity: ERROR
+    message: Pass an explicit collaborator. Use a reviewed suppression for an integration boundary.
+    paths:
+      include: [/tests/]
+    pattern-either:
+      - patterns:
+          - pattern-either: &monkeypatch_receivers
+              - pattern: monkeypatch.$METHOD(...)
+              - patterns:
+                  - pattern-inside: |
+                      with pytest.MonkeyPatch.context() as $MP:
+                          ...
+                      ...
+                  - pattern: $MP.$METHOD(...)
+              - patterns:
+                  - pattern-inside: |
+                      $MP = pytest.MonkeyPatch()
+                      ...
+                  - pattern: $MP.$METHOD(...)
+              - patterns:
+                  - pattern-inside: |
+                      def $F(..., $MP: pytest.MonkeyPatch, ...):
+                          ...
+                  - pattern: $MP.$METHOD(...)
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(setattr|delattr|setitem|delitem)$
+      - pattern: unittest.mock.patch(...)
+      - pattern: unittest.mock.patch.object(...)
+      - pattern: unittest.mock.patch.dict(...)
+      - pattern: mock.patch(...)
+      - pattern: mock.patch.object(...)
+      - pattern: mock.patch.dict(...)
+      - pattern: mocker.patch(...)
+      - pattern: mocker.patch.object(...)
+      - pattern: mocker.patch.dict(...)
+      - patterns:
+          - pattern: $TARGET = $VALUE
+          - metavariable-pattern:
+              metavariable: $TARGET
+              patterns:
+                - pattern-either:
+                    - pattern: sys.modules[$KEY]
+                    - pattern: os.environ[$KEY]
+                - pattern-not-inside: $OBJ[<... sys.modules[$KEY] ...>]
+                - pattern-not-inside: $OBJ[<... os.environ[$KEY] ...>]
+                - pattern-not-inside: (<... sys.modules[$KEY] ...>).$ATTR
+                - pattern-not-inside: (<... os.environ[$KEY] ...>).$ATTR
+                - pattern-not-inside: (<... sys.modules[$KEY] ...>)[$INDEX]
+                - pattern-not-inside: (<... os.environ[$KEY] ...>)[$INDEX]
+
+  - id: unit-test-environment-change
+    languages: [python]
+    severity: ERROR
+    message: Pass environment settings explicitly to unit tests.
+    paths:
+      include: [/tests/unit/]
+    patterns:
+      - pattern-either: *monkeypatch_receivers
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(setenv|delenv|chdir|syspath_prepend)$

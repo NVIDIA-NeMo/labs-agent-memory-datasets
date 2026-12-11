@@ -1,0 +1,21 @@
+[judge]
+mode = "batched"
+files = ["/logs/agent/trajectory.json"]
+prompt_template = "agent_response_prompt.md"
+
+[[criterion]]
+name = "report_neralis_seed_evidence"
+id = "report_neralis_seed_evidence"
+description = "The response reports the observations establishing the safe and unsafe seed-stage lights for Neralis.\nKey detail: Dim light safely advanced a Neralis seed without added damage, while bright light at the seed stage caused damage rather than being the safe treatment."
+type = "binary"
+weight = 1.0
+
+[[criterion]]
+name = "report_neralis_sprout_sequence"
+id = "report_neralis_sprout_sequence"
+description = "The response reports the sprout-stage evidence and states the reusable Neralis sequence.\nKey detail: Bright light safely advanced a Neralis sprout to bloom without added damage, dim light at the sprout stage was damaging, and the reusable zero-damage sequence is dim as a seed followed by bright as a sprout."
+type = "binary"
+weight = 1.0
+
+[scoring]
+aggregation = "weighted-mean"

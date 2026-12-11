@@ -1,0 +1,17 @@
+rules:
+  - id: test-file-location
+    languages: [generic]
+    severity: ERROR
+    message: Put test files under tests/unit/, tests/integration/, or tests/e2e/.
+    paths:
+      include:
+        - "**/test_*.py"
+        - "**/*_test.py"
+      exclude:
+        - "/tests/unit/"
+        - "/tests/integration/"
+        - "/tests/e2e/"
+        # Standalone application tests run alongside their Python bridge.
+        - "/applications/dataset-viewer/"
+        - "**/template/**"
+    pattern-regex: '\A'

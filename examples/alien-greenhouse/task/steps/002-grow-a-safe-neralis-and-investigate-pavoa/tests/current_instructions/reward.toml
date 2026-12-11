@@ -1,0 +1,3 @@
+[[reward]]
+aggregation = "weighted-mean"
+weights = { "tool_state_criteria" = 4.0, "agent_response" = 3.0 }

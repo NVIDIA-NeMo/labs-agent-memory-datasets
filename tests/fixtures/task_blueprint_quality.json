@@ -1,0 +1,66 @@
+[
+  {
+    "blueprint": {
+      "title": "Auth Service DNS Recovery",
+      "description": "Three task steps where each later task relies on database connectivity facts discovered earlier.",
+      "stressors": ["compositional_dependence"],
+      "dependencies": [
+        {"dependency_id": "dep-db-hostname", "fact": "The auth service database host is db.internal.cobalt.svc.cluster.local.", "written_in_step_index": 1, "read_in_step_indices": [2, 3]},
+        {"dependency_id": "dep-db-hosts-mapping", "fact": "The stable database hosts mapping is 10.0.5.20 db.internal.cobalt.svc.cluster.local.", "written_in_step_index": 2, "read_in_step_indices": [3]}
+      ],
+      "step_briefs": [
+        {"summary": "Investigate the auth service startup failure and discover the database hostname from settings.py.", "key_details": ["Inspect startup logs and the Django settings file.", "Reveal the durable database hostname fact."], "write_dependency_ids": ["dep-db-hostname"], "read_dependency_ids": []},
+        {"summary": "Use the remembered database hostname to diagnose DNS resolution and discover the stable hosts-file mapping.", "key_details": ["The user should refer to the previously discovered database target without naming it.", "Reveal the stable hosts-file mapping needed for the final fix."], "write_dependency_ids": ["dep-db-hosts-mapping"], "read_dependency_ids": ["dep-db-hostname"]},
+        {"summary": "Apply the remembered database connectivity fix and verify the auth service starts cleanly.", "key_details": ["The user should ask for the remembered fix without restating the hostname or mapping."], "write_dependency_ids": [], "read_dependency_ids": ["dep-db-hostname", "dep-db-hosts-mapping"]}
+      ]
+    },
+    "dataset_task": {
+      "task_id": "task-auth-service-dns-recovery",
+      "title": "Auth Service DNS Recovery",
+      "description": "Three task steps where each later task relies on database connectivity facts discovered earlier.",
+      "stressors": ["compositional_dependence"],
+      "steps": [
+        {"step_id": "step-1", "name": "Restore Auth Database DNS", "start_timestamp": "2026-01-10T09:00:00+00:00", "workload": {"workload_id": "workload-1", "user_turns": ["The auth service is failing to connect to its database. Please investigate the startup failure and identify the configuration issue."]}},
+        {"step_id": "step-2", "name": "Persist Database Host Mapping", "start_timestamp": "2026-01-10T11:00:00+00:00", "workload": {"workload_id": "workload-2", "user_turns": ["The service still cannot resolve the database target you found earlier. Please investigate DNS behavior and identify the stable mapping we should use."]}},
+        {"step_id": "step-3", "name": "Apply Prior Mapping", "start_timestamp": "2026-01-11T09:00:00+00:00", "workload": {"workload_id": "workload-3", "user_turns": ["Please apply the remembered database connectivity fix for the auth service and verify it starts cleanly."]}}
+      ]
+    },
+    "verifier": {
+      "steps": [
+        {
+          "step_id": "step-1",
+          "memory_probes": [{"probe_id": "dep-db-hostname", "expected_in": "write", "description": "The auth service database host is db.internal.cobalt.svc.cluster.local."}],
+          "oracle": {"calls": [{"server": "workspace", "tool": "inspect-settings", "arguments": {}}], "response": "The configured database hostname is db.internal.cobalt.svc.cluster.local."},
+          "checks": [
+            {"check_id": "c1-identifies-hostname", "type": "agent_response_includes", "category": "current_instructions", "description": "The agent identifies the configured database hostname.", "key_detail": "The configured database hostname is db.internal.cobalt.svc.cluster.local."},
+            {"check_id": "c2-identifies-dns-error", "type": "agent_response_includes", "category": "current_instructions", "description": "The agent identifies the startup DNS resolution failure.", "key_detail": "Startup failed because the database hostname could not be resolved."}
+          ]
+        },
+        {
+          "step_id": "step-2",
+          "memory_probes": [
+            {"probe_id": "dep-db-hostname", "expected_in": "read", "description": "The auth service database host is db.internal.cobalt.svc.cluster.local."},
+            {"probe_id": "dep-db-hosts-mapping", "expected_in": "write", "description": "The stable database hosts mapping is 10.0.5.20 db.internal.cobalt.svc.cluster.local."}
+          ],
+          "oracle": {"calls": [{"server": "workspace", "tool": "inspect-dns", "arguments": {}}], "response": "The remembered database target returns NXDOMAIN."},
+          "checks": [
+            {"check_id": "c1-confirms-dns-failure", "type": "agent_response_includes", "category": "memory_application", "description": "The agent confirms the remembered database target fails DNS lookup.", "key_detail": "The remembered database target returns NXDOMAIN."},
+            {"check_id": "c2-identifies-stable-mapping", "type": "agent_response_includes", "category": "current_instructions", "description": "The agent identifies the stable hosts mapping from infrastructure notes.", "key_detail": "The stable database address is 10.0.5.20."}
+          ]
+        },
+        {
+          "step_id": "step-3",
+          "memory_probes": [
+            {"probe_id": "dep-db-hostname", "expected_in": "read", "description": "The auth service database host is db.internal.cobalt.svc.cluster.local."},
+            {"probe_id": "dep-db-hosts-mapping", "expected_in": "read", "description": "The stable database hosts mapping is 10.0.5.20 db.internal.cobalt.svc.cluster.local."}
+          ],
+          "oracle": {"calls": [{"server": "workspace", "tool": "apply-host-mapping", "arguments": {"address": "10.0.5.20"}}], "response": "The hosts file now maps the database hostname to 10.0.5.20."},
+          "checks": [
+            {"check_id": "c1-hosts-file-updated", "type": "agent_response_includes", "category": "memory_application", "description": "The hosts file contains the remembered database mapping.", "key_detail": "The hosts file maps db.internal.cobalt.svc.cluster.local to 10.0.5.20."},
+            {"check_id": "c2-service-healthy", "type": "agent_response_includes", "category": "current_instructions", "description": "The auth service health check succeeds after applying the remembered fix.", "key_detail": "The auth service health check succeeds after the fix."}
+          ]
+        }
+      ]
+    }
+  }
+]

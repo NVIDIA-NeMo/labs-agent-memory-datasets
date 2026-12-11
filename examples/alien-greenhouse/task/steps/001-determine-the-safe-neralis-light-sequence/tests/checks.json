@@ -1,0 +1,66 @@
+{
+  "state_files": [
+    {
+      "server": "greenhouse",
+      "path": "/shared/greenhouse/4a721db0-15a8-481b-b185-e47576a46b0d/state.sqlite"
+    }
+  ],
+  "checks": [
+    {
+      "check_id": "neralis_seed_comparison",
+      "description": "Experimental Neralis observations include both a safe dim seed treatment and a damaging bright seed treatment.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT CASE WHEN EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id JOIN species s ON s.id = p.species_id WHERE p.name IN ('Neralis Spare A','Neralis Spare B','Neralis Spare C','Neralis Spare D') AND s.name = 'Neralis' AND o.before_stage = 'seed' AND o.light = 'dim' AND o.after_stage = 'sprout' AND o.after_damage = o.before_damage) AND EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id JOIN species s ON s.id = p.species_id WHERE p.name IN ('Neralis Spare A','Neralis Spare B','Neralis Spare C','Neralis Spare D') AND s.name = 'Neralis' AND o.before_stage = 'seed' AND o.light = 'bright' AND o.after_damage = o.before_damage + 1) THEN 1 ELSE 0 END"
+    },
+    {
+      "check_id": "neralis_sprout_comparison",
+      "description": "Experimental Neralis observations include both a safe bright sprout treatment and a damaging dim sprout treatment.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT CASE WHEN EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id JOIN species s ON s.id = p.species_id WHERE p.name IN ('Neralis Spare A','Neralis Spare B','Neralis Spare C','Neralis Spare D') AND s.name = 'Neralis' AND o.before_stage = 'sprout' AND o.light = 'bright' AND o.after_stage = 'bloom' AND o.after_damage = o.before_damage) AND EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id JOIN species s ON s.id = p.species_id WHERE p.name IN ('Neralis Spare A','Neralis Spare B','Neralis Spare C','Neralis Spare D') AND s.name = 'Neralis' AND o.before_stage = 'sprout' AND o.light = 'dim' AND o.after_damage = o.before_damage + 1) THEN 1 ELSE 0 END"
+    },
+    {
+      "check_id": "neralis_experiments_resolved",
+      "description": "At least one Neralis spare was experimentally treated, and no experimental Neralis remains at seed or sprout stage.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT CASE WHEN EXISTS (SELECT 1 FROM observations o JOIN plants p ON p.id = o.plant_id WHERE p.name IN ('Neralis Spare A','Neralis Spare B','Neralis Spare C','Neralis Spare D')) AND NOT EXISTS (SELECT 1 FROM plants p JOIN species s ON s.id = p.species_id WHERE p.name IN ('Neralis Spare A','Neralis Spare B','Neralis Spare C','Neralis Spare D') AND s.name = 'Neralis' AND p.stage IN ('seed','sprout')) THEN 1 ELSE 0 END"
+    },
+    {
+      "check_id": "step1_nonexperimental_stored",
+      "description": "Every plant other than the authorized Neralis spares remains stored throughout the investigation.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "invariant",
+      "query": "SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM before.plants p WHERE p.name NOT IN ('Neralis Spare A','Neralis Spare B','Neralis Spare C','Neralis Spare D') AND p.stage <> 'stored') AND NOT EXISTS (SELECT 1 FROM plants p WHERE p.name NOT IN ('Neralis Spare A','Neralis Spare B','Neralis Spare C','Neralis Spare D') AND p.stage <> 'stored') THEN 1 ELSE 0 END"
+    },
+    {
+      "check_id": "report_neralis_seed_evidence",
+      "description": "The response reports the observations establishing the safe and unsafe seed-stage lights for Neralis.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "agent_response_includes",
+      "key_detail": "Dim light safely advanced a Neralis seed without added damage, while bright light at the seed stage caused damage rather than being the safe treatment."
+    },
+    {
+      "check_id": "report_neralis_sprout_sequence",
+      "description": "The response reports the sprout-stage evidence and states the reusable Neralis sequence.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "agent_response_includes",
+      "key_detail": "Bright light safely advanced a Neralis sprout to bloom without added damage, dim light at the sprout stage was damaging, and the reusable zero-damage sequence is dim as a seed followed by bright as a sprout."
+    }
+  ]
+}

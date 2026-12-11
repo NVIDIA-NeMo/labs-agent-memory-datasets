@@ -1,0 +1,4 @@
+interface:
+  display_name: "Dataset Generation Experiment"
+  short_description: "Compare changes to dataset difficulty and quality"
+  default_prompt: "Use $run-datagen-experiment to compare a pipeline change that affects generated task difficulty, coverage, correctness, or realism and summarize the results."

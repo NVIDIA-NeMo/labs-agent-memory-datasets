@@ -1,0 +1,14 @@
+provider:
+  name: example
+  endpoint: https://provider.example/v1
+  provider_type: openai
+  api_key: EXAMPLE_API_KEY
+model:
+  alias: example
+  model: example-model
+  provider: example
+  inference_parameters:
+    max_tokens: 128000
+    timeout: 300
+    extra_body:
+      reasoning_effort: medium

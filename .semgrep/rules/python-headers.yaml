@@ -1,0 +1,33 @@
+rules:
+  - id: python-missing-header
+    languages: [generic]
+    severity: ERROR
+    message: Add the NVIDIA Apache-2.0 header.
+    paths: &python_sources
+      include: ["**/*.py", "**/*.py.j2"]
+    # Only autofix files without SPDX metadata; existing notices need review.
+    # Keep leading comments (including shebangs and encoding declarations) intact.
+    pattern-regex: '(?m)\A(?!\s*\z)(?![\s\S]*SPDX-(?:FileCopyrightText|License-Identifier):)(?:\#[^\n]*(?:\n|\z)|[ \t]*\n)*\K(?P<BODY>[\s\S]*\S)'
+    fix: |-
+      # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+      # SPDX-License-Identifier: Apache-2.0
+
+      $BODY
+
+  - id: python-required-header
+    languages: [generic]
+    severity: ERROR
+    message: Require the NVIDIA SPDX copyright and exactly one Apache-2.0 SPDX license identifier in the leading comments. Preserve existing copyright years and upstream notices.
+    paths: *python_sources
+    # Require both notices and exactly one license identifier.
+    # Look only in leading comments, so notices in strings or code do not count.
+    # Match the body after those comments to keep fixture annotations readable.
+    pattern-regex: |-
+      (?x)\A
+      (?=[\s\S]*SPDX-(?:FileCopyrightText|License-Identifier):)
+      (?!
+        (?=(?:\#[^\n]*\n|[ \t]*\n)*\#[ ]SPDX-FileCopyrightText:[ ]Copyright[ ]\(c\)[ ]\d{4}(?:-\d{4})?[ ]NVIDIA[ ]CORPORATION[ ]&[ ]AFFILIATES\.[ ]All[ ]rights[ ]reserved\.(?:\r?\n|\z))
+        (?=(?:\#[^\n]*\n|[ \t]*\n)*\#[ ]SPDX-License-Identifier:[ ]Apache-2\.0(?:\r?\n|\z))
+        (?!(?:\#[^\n]*\n|[ \t]*\n)*\#[^\n]*SPDX-License-Identifier:[^\n]*\n(?:\#[^\n]*\n|[ \t]*\n)*\#[^\n]*SPDX-License-Identifier:)
+      )
+      (?:\#[^\n]*(?:\n|\z)|[ \t]*\n)*\K[\s\S]*\S

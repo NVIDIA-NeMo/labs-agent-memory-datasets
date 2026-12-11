@@ -1,0 +1,44 @@
+# Navigation for the published documentation, referenced from the `versions:` list in ../fern/docs.yml.
+# Paths are relative to this file.
+
+tabs:
+  guides:
+    display-name: Guides
+    skip-slug: true
+
+navigation:
+  - tab: guides
+    layout:
+      - page: Overview
+        path: ./index.md
+        slug: /
+      - section: Get started
+        skip-slug: true
+        contents:
+          - page: Design meaningful memory tasks
+            path: ./methodology.md
+            slug: methodology
+      - section: Guides
+        skip-slug: true
+        contents:
+          - page: Generate datasets
+            path: ./generation.md
+            slug: generation
+          - page: Evaluate datasets
+            path: ./evaluation.md
+            slug: evaluation
+          - page: Build domains
+            path: ./domains.md
+            slug: domains
+      - section: Tutorials
+        skip-slug: true
+        contents:
+          - page: Quickstart
+            path: ./tutorial.md
+            slug: tutorial
+      - section: Development
+        skip-slug: true
+        contents:
+          - page: Develop the package
+            path: ./development.md
+            slug: development

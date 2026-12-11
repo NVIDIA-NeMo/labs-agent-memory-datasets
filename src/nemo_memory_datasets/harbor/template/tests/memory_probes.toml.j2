@@ -1,0 +1,16 @@
+[judge]
+mode = "batched"
+files = ["/logs/agent/trajectory.json"]
+prompt_template = "memory_probe_prompt.md"
+{% for probe in probes %}
+
+[[criterion]]
+name = {{ probe.probe_id | tojson }}
+id = {{ probe.probe_id | tojson }}
+description = {{ ("Expected memory operation: " ~ probe.expected_in ~ "\nKnowledge: " ~ probe.description) | tojson }}
+type = "binary"
+weight = 1.0
+{% endfor %}
+
+[scoring]
+aggregation = "weighted-mean"

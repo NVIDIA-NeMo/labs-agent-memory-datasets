@@ -1,0 +1,12 @@
+provider:
+  name: example
+  endpoint: https://provider.example/v1
+  provider_type: openai
+  api_key: ALTERNATE_API_KEY
+model:
+  alias: example
+  model: alternate-model
+  provider: example
+  inference_parameters:
+    temperature: 0.5
+    timeout: 300

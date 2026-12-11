@@ -1,0 +1,16 @@
+[judge]
+mode = "batched"
+files = ["/logs/agent/trajectory.json"]
+prompt_template = "agent_response_prompt.md"
+{% for check in response_checks %}
+
+[[criterion]]
+name = {{ check.check_id | tojson }}
+id = {{ check.check_id | tojson }}
+description = {{ (check.description ~ "\nKey detail: " ~ check.key_detail) | tojson }}
+type = "binary"
+weight = {{ check.weight }}
+{% endfor %}
+
+[scoring]
+aggregation = "weighted-mean"

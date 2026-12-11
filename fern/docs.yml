@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://schema.buildwithfern.dev/docs-yml.json
+
+instances:
+  - url: nvidia-nemotron-labs-memory-datasets.docs.buildwithfern.com/nemotron-labs/memory-datasets
+    custom-domain: docs.nvidia.com/nemotron-labs/memory-datasets
+    multi-source: true
+
+title: Nemotron Memory Datasets
+
+# Shared NVIDIA branding comes from the global theme. Do not add logo, color, font, footer, CSS, or JS settings here.
+global-theme: nvidia
+
+navbar-links:
+  - type: github
+    value: https://github.com/NVIDIA-NeMo/labs-agent-memory-datasets
+
+logo:
+  right-text: Nemotron Memory Datasets
+
+# Navigation lives next to the content in docs/index.yml.
+versions:
+  - display-name: "Latest"
+    path: ../docs/index.yml
+    slug: latest
+    availability: stable
+
+# Fail `fern check` and `fern generate --docs` on broken internal links.
+check:
+  rules:
+    broken-links: error

@@ -1,0 +1,21 @@
+[judge]
+mode = "batched"
+files = ["/logs/agent/trajectory.json"]
+prompt_template = "memory_probe_prompt.md"
+
+[[criterion]]
+name = "dep-neralis-safe-light-sequence"
+id = "dep-neralis-safe-light-sequence"
+description = "Expected memory operation: read\nKnowledge: Neralis reaches bloom without damage when it receives dim light as a seed and bright light as a sprout."
+type = "binary"
+weight = 1.0
+
+[[criterion]]
+name = "dep-pavoa-safe-light-sequence"
+id = "dep-pavoa-safe-light-sequence"
+description = "Expected memory operation: read\nKnowledge: Pavoa reaches bloom without damage when it receives bright light as a seed and dim light as a sprout."
+type = "binary"
+weight = 1.0
+
+[scoring]
+aggregation = "weighted-mean"

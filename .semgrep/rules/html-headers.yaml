@@ -1,0 +1,49 @@
+rules:
+  - id: html-missing-header
+    languages: [generic]
+    severity: ERROR
+    message: Add the NVIDIA Apache-2.0 header.
+    paths: &application_html
+      include: ["**/*.html"]
+      exclude: ["docs/", "fern/"]
+    pattern-regex: |-
+      (?x)\A
+      (?![\s\S]*SPDX-(?:FileCopyrightText|License-Identifier):)
+      (?![\s\S]*(?i:<!--\s*(?:copyright\b|©|@license\b)))
+      (?:
+        \x{FEFF}?+
+        (?:(?i:<!doctype[ \t]+html[ \t]*>)\r?\n)?
+        (?:[ \t]*<!--(?:(?!-->)[\s\S])*-->[ \t]*\r?\n)*
+        (?<=\n)\K
+      )?
+      # Retain an initial BOM in the replacement when matching on line one.
+      (?P<PREFIX>\x{FEFF}?+)(?P<BODY>\s*\S)
+    fix: |-
+      $PREFIX<!--
+      SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+      SPDX-License-Identifier: Apache-2.0
+      -->
+
+      $BODY
+
+  - id: html-required-header
+    languages: [generic]
+    severity: ERROR
+    message: Review existing license metadata and ensure the leading comments contain both NVIDIA Apache-2.0 SPDX lines.
+    paths: *application_html
+    pattern-regex: |-
+      (?x)\A
+      (?=[\s\S]*(?:SPDX-(?:FileCopyrightText|License-Identifier):|(?i:<!--\s*(?:copyright\b|©|@license\b))))
+      \x{FEFF}?+
+      (?!
+        (?![\s\S]*(SPDX-(?:FileCopyrightText|License-Identifier):)[\s\S]*\1)
+        (?:(?i:<!doctype[ \t]+html[ \t]*>)\r?\n)?
+        (?:\s*<!--(?:(?!-->)[\s\S])*-->)*
+        \s*<!--\r?\n
+        (?=(?:[^\r\n]*\r?\n)?[ \t]*SPDX-FileCopyrightText:[ ]Copyright[ ]\(c\)[ ]\d{4}(?:-\d{4})?[ ]NVIDIA[ ]CORPORATION[ ]&[ ]AFFILIATES\.[ ]All[ ]rights[ ]reserved\.\r?\n)
+        (?=(?:[^\r\n]*\r?\n)?[ \t]*SPDX-License-Identifier:[ ]Apache-2\.0\r?\n)
+        [^\r\n]*\r?\n[^\r\n]*\r?\n[ \t]*-->
+      )
+      (?:(?i:<!doctype[ \t]+html[ \t]*>)\r?\n)?
+      (?:[ \t]*<!--(?:(?!-->)[\s\S])*-->[ \t]*\r?\n)*
+      \K\s*\S

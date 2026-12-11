@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint and dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: "0.12.7"
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install development dependencies
+        run: uv sync --frozen --group dev
+      - name: Check lint, formatting, and lockfile
+        run: uv run --frozen pre-commit run --all-files
+      - name: Audit project dependencies
+        run: |
+          uv audit --locked
+          uv audit --no-dev --resolution lowest-direct
+
+  test:
+    name: Python ${{ matrix.python-version }} ${{ matrix.suite }} tests
+    runs-on: ubuntu-24.04
+    env:
+      # Rich must not insert ANSI styling into captured CLI option names.
+      TERM: dumb
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+        suite: [unit, integration]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: "0.12.7"
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install development dependencies
+        run: uv sync --frozen --group dev
+      - name: Run tests with coverage
+        run: uv run --no-sync pytest tests/${{ matrix.suite }} -o faulthandler_timeout=60 -v --cov-report=xml:coverage.xml --junitxml=pytest.xml
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-reports-python-${{ matrix.python-version }}-${{ matrix.suite }}
+          path: |
+            coverage.xml
+            pytest.xml
+          if-no-files-found: ignore
+          retention-days: 7

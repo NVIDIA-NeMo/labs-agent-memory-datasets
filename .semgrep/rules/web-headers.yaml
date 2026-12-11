@@ -1,0 +1,58 @@
+rules:
+  - id: web-source-missing-header
+    languages: [generic]
+    severity: ERROR
+    message: Add the NVIDIA Apache-2.0 header.
+    paths: &web_sources
+      include: ["**/*.ts", "**/*.tsx", "**/*.css"]
+      exclude: ["docs/", "fern/"]
+    # Preserve the UTF-8 BOM, shebangs, CSS encoding declarations, and leading line comments.
+    # Reinsert just the first character of the body, leaving the rest untouched.
+    pattern-regex: |-
+      (?x)\A
+      (?![\s\S]*SPDX-(?:FileCopyrightText|License-Identifier):)
+      (?![\s\S]*(?im:^\x{FEFF}?[ \t]*(?://[ \t]*|/\*+!?\s*|\*[ \t]*)(?:copyright\b|©|@license\b)))
+      (?:
+        \x{FEFF}?+
+        (?:\#![^\r\n]*\r?\n|@charset[ ]"[^"\r\n]+";[ \t]*\r?\n)?
+        (?:[ \t]*//[^\r\n]*\r?\n)*
+        (?<=\n)\K
+      )?
+      # Retain an encoding marker in the replacement when matching on line one.
+      (?P<PREFIX>\x{FEFF}?+(?:@charset[ ]"[^"\r\n]+";)?+)(?P<BODY>\s*\S)
+    fix: |-
+      $PREFIX/*
+       * SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+       * SPDX-License-Identifier: Apache-2.0
+       */
+
+      $BODY
+
+  - id: web-source-required-header
+    languages: [generic]
+    severity: ERROR
+    message: Review existing license metadata and ensure the leading comments contain both NVIDIA Apache-2.0 SPDX lines.
+    paths: *web_sources
+    pattern-regex: |-
+      (?x)\A
+      (?=[\s\S]*(?:SPDX-(?:FileCopyrightText|License-Identifier):|(?im:^\x{FEFF}?[ \t]*(?://[ \t]*|/\*+!?\s*|\*[ \t]*)(?:copyright\b|©|@license\b))))
+      \x{FEFF}?+
+      (?!
+        (?![\s\S]*(SPDX-(?:FileCopyrightText|License-Identifier):)[\s\S]*\1)
+        (?:\#![^\r\n]*\r?\n|@charset[ ]"[^"\r\n]+";(?:[ \t]*\r?\n)?)?+
+        \s*
+        (?:
+          # A leading // header in TypeScript.
+          (?=(?:[ \t]*//[^\r\n]*\r?\n)*[ \t]*//[ ]SPDX-FileCopyrightText:[ ]Copyright[ ]\(c\)[ ]\d{4}(?:-\d{4})?[ ]NVIDIA[ ]CORPORATION[ ]&[ ]AFFILIATES\.[ ]All[ ]rights[ ]reserved\.(?:\r?\n|\z))
+          (?:[ \t]*//[^\r\n]*\r?\n)*[ \t]*//[ ]SPDX-License-Identifier:[ ]Apache-2\.0(?:\r?\n|\z)
+          |
+          # A leading block header in TypeScript or CSS.
+          (?:[ \t]*//[^\r\n]*\r?\n|[ \t]*\r?\n)*[ \t]*/\*\r?\n
+          (?=(?:[^\r\n]*\r?\n)?[ \t]*\*[ ]SPDX-FileCopyrightText:[ ]Copyright[ ]\(c\)[ ]\d{4}(?:-\d{4})?[ ]NVIDIA[ ]CORPORATION[ ]&[ ]AFFILIATES\.[ ]All[ ]rights[ ]reserved\.\r?\n)
+          (?=(?:[^\r\n]*\r?\n)?[ \t]*\*[ ]SPDX-License-Identifier:[ ]Apache-2\.0\r?\n)
+          [^\r\n]*\r?\n[^\r\n]*\r?\n[ \t]*\*/
+        )
+      )
+      (?:\#![^\r\n]*\r?\n|@charset[ ]"[^"\r\n]+";(?:[ \t]*\r?\n)?)?+
+      (?:[ \t]*//[^\r\n]*\r?\n)*
+      \K\s*\S

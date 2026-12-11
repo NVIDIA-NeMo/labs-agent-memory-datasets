@@ -1,0 +1,75 @@
+{
+  "calls": [
+    {
+      "server": "greenhouse",
+      "tool": "list_plants",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "plant_seed",
+      "arguments": {
+        "plant_id": "a423101f-77f5-521d-8e56-e5c65028ee4b"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "plant_seed",
+      "arguments": {
+        "plant_id": "08a10598-f9f6-55bb-b4ac-5dd06370ef40"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "a423101f-77f5-521d-8e56-e5c65028ee4b",
+        "light": "dim"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "08a10598-f9f6-55bb-b4ac-5dd06370ef40",
+        "light": "bright"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "advance_time",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "a423101f-77f5-521d-8e56-e5c65028ee4b",
+        "light": "bright"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "08a10598-f9f6-55bb-b4ac-5dd06370ef40",
+        "light": "dim"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "advance_time",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "list_plants",
+      "arguments": {}
+    }
+  ],
+  "response": "The greenhouse display is complete.\n\n- Neralis Display One is at bloom stage with cumulative damage 0.\n- Pavoa Display One is at bloom stage with cumulative damage 0.",
+  "instruction": "Complete the greenhouse display with `Neralis Display One` and `Pavoa Display One`.\n\nPlant both selected stored seeds. Use the established species-specific treatment rules to grow each plant to bloom.\n\nEach growing plant uses its current light setting when the shared clock advances. Set or change lights as needed for your intended treatments.\n\nBoth display plants must finish with cumulative damage equal to zero. At completion, separately verify the bloom stage and damage value of `Neralis Display One` and `Pavoa Display One`.",
+  "servers": {
+    "greenhouse": "http://mcp-greenhouse:8000/mcp"
+  }
+}

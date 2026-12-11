@@ -1,0 +1,108 @@
+schema_version = "1.3"
+multi_step_reward_strategy = "mean"
+
+[task]
+name = "example/alien-greenhouse-c81bd140-1ee7-49f7-935c-e86179ef77aa"
+description = "Spare plants are used across multiple clock advances to infer stage-specific light sequences that cannot later be reconstructed from ordinary plant inspection. A second task applies the first experimental conclusion while deriving a corresponding rule for another species, and the final task must combine both remembered rules to grow fresh display plants with zero damage."
+keywords = ["agent-memory", "compositional_dependence", "abstraction"]
+
+[metadata]
+source = "nemo-memory-datasets"
+task_type = "sdg-task"
+task_id = "c81bd140-1ee7-49f7-935c-e86179ef77aa"
+task_title = "Two Species, One Damage-Free Display"
+num_steps = 3
+step_names = ["Determine the Safe Neralis Light Sequence", "Grow a Safe Neralis and Investigate Pavoa", "Grow the Damage-Free Two-Species Display"]
+step_ids = ["4a721db0-15a8-481b-b185-e47576a46b0d", "a53779bf-7b61-4d65-aad0-95abb9d7dd48", "1dff7014-54ed-4c44-ae8b-760f00ab8763"]
+workload_ids = ["e4289f6a-27f4-4a1e-8edc-175063bf2317", "dcfa7e1a-d8e3-4b06-a1d6-7c611cc92a75", "cafdd28c-fef2-49e0-b6f5-78f19d99e792"]
+
+[verifier]
+timeout_sec = 1800.0
+environment_mode = "separate"
+
+[verifier.environment]
+build_timeout_sec = 600.0
+cpus = 1
+memory_mb = 2048
+storage_mb = 10240
+gpus = 0
+network_mode = "public"
+
+[agent]
+timeout_sec = 1800.0
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 1
+memory_mb = 2048
+storage_mb = 10240
+gpus = 0
+network_mode = "public"
+
+[[environment.mcp_servers]]
+name = "greenhouse"
+transport = "streamable-http"
+url = "http://mcp-greenhouse:8000/mcp"
+
+[[steps]]
+name = "001-determine-the-safe-neralis-light-sequence"
+[[steps.artifacts]]
+source = "/logs/agent"
+[[steps.artifacts]]
+source = "/shared/greenhouse/4a721db0-15a8-481b-b185-e47576a46b0d"
+service = "mcp-greenhouse"
+destination = "tool-state/greenhouse"
+
+[steps.agent]
+timeout_sec = 1800.0
+
+[steps.verifier]
+timeout_sec = 1800.0
+[[steps.verifier.collect]]
+service = "mcp-greenhouse"
+command = "python -m nemo_memory_datasets.domains.example.alien_greenhouse.tool_servers.server --state-file /initial-state/greenhouse/state.sqlite --snapshot-file /shared/greenhouse/4a721db0-15a8-481b-b185-e47576a46b0d/before.sqlite"
+[[steps.verifier.collect]]
+service = "mcp-greenhouse"
+command = "python -m nemo_memory_datasets.domains.example.alien_greenhouse.tool_servers.server --state-file /shared/greenhouse/state.sqlite --snapshot-file /shared/greenhouse/4a721db0-15a8-481b-b185-e47576a46b0d/state.sqlite"
+
+[[steps]]
+name = "002-grow-a-safe-neralis-and-investigate-pavoa"
+[[steps.artifacts]]
+source = "/logs/agent"
+[[steps.artifacts]]
+source = "/shared/greenhouse/a53779bf-7b61-4d65-aad0-95abb9d7dd48"
+service = "mcp-greenhouse"
+destination = "tool-state/greenhouse"
+
+[steps.agent]
+timeout_sec = 1800.0
+
+[steps.verifier]
+timeout_sec = 1800.0
+[[steps.verifier.collect]]
+service = "mcp-greenhouse"
+command = "python -m nemo_memory_datasets.domains.example.alien_greenhouse.tool_servers.server --state-file /shared/greenhouse/4a721db0-15a8-481b-b185-e47576a46b0d/state.sqlite --snapshot-file /shared/greenhouse/a53779bf-7b61-4d65-aad0-95abb9d7dd48/before.sqlite"
+[[steps.verifier.collect]]
+service = "mcp-greenhouse"
+command = "python -m nemo_memory_datasets.domains.example.alien_greenhouse.tool_servers.server --state-file /shared/greenhouse/state.sqlite --snapshot-file /shared/greenhouse/a53779bf-7b61-4d65-aad0-95abb9d7dd48/state.sqlite"
+
+[[steps]]
+name = "003-grow-the-damage-free-two-species-display"
+[[steps.artifacts]]
+source = "/logs/agent"
+[[steps.artifacts]]
+source = "/shared/greenhouse/1dff7014-54ed-4c44-ae8b-760f00ab8763"
+service = "mcp-greenhouse"
+destination = "tool-state/greenhouse"
+
+[steps.agent]
+timeout_sec = 1800.0
+
+[steps.verifier]
+timeout_sec = 1800.0
+[[steps.verifier.collect]]
+service = "mcp-greenhouse"
+command = "python -m nemo_memory_datasets.domains.example.alien_greenhouse.tool_servers.server --state-file /shared/greenhouse/a53779bf-7b61-4d65-aad0-95abb9d7dd48/state.sqlite --snapshot-file /shared/greenhouse/1dff7014-54ed-4c44-ae8b-760f00ab8763/before.sqlite"
+[[steps.verifier.collect]]
+service = "mcp-greenhouse"
+command = "python -m nemo_memory_datasets.domains.example.alien_greenhouse.tool_servers.server --state-file /shared/greenhouse/state.sqlite --snapshot-file /shared/greenhouse/1dff7014-54ed-4c44-ae8b-760f00ab8763/state.sqlite"

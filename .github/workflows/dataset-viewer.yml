@@ -1,0 +1,85 @@
+name: Dataset viewer
+
+on:
+  pull_request:
+    paths:
+      - applications/dataset-viewer/**
+      - src/**
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/dataset-viewer.yml
+  push:
+    branches: [main]
+    paths:
+      - applications/dataset-viewer/**
+      - src/**
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/dataset-viewer.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dataset-viewer:
+    name: Dataset viewer tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: applications/dataset-viewer/package-lock.json
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: "0.12.7"
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --frozen --group dev
+      - name: Test Python bridge environment
+        run: uv run --frozen pytest --no-cov --import-mode=prepend -q applications/dataset-viewer/test_viewer_environment.py
+      - run: npm ci
+        working-directory: applications/dataset-viewer
+      - run: npm test
+        working-directory: applications/dataset-viewer
+      - run: npx playwright install --with-deps chromium
+        working-directory: applications/dataset-viewer
+      - name: Test production build in browser
+        run: npm run test:static
+        working-directory: applications/dataset-viewer
+      - name: Test development app in browser
+        run: npm run test:e2e
+        working-directory: applications/dataset-viewer
+
+  dataset-viewer-vulnerabilities:
+    name: Dataset viewer vulnerability scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install Trivy 0.76.2
+        env:
+          TRIVY_VERSION: "0.76.2"
+          TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+        run: |
+          mkdir -p "$RUNNER_TEMP/trivy"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" \
+            --output "$RUNNER_TEMP/trivy/archive.tar.gz"
+          printf '%s  %s\n' "$TRIVY_SHA256" "$RUNNER_TEMP/trivy/archive.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/trivy/archive.tar.gz" -C "$RUNNER_TEMP/trivy" trivy
+          echo "$RUNNER_TEMP/trivy" >> "$GITHUB_PATH"
+      - name: Scan viewer dependencies including development tools
+        run: trivy fs --scanners vuln --include-dev-deps --exit-code 1 --disable-telemetry applications/dataset-viewer/package-lock.json
