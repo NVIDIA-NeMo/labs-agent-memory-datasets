@@ -8,6 +8,7 @@ import json
 import sqlite3
 import sys
 from contextlib import closing
+from itertools import product
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -86,19 +87,44 @@ def test_invalid_references(generated, invalid_ref):
         GreenhouseSeed.from_generated(generated)
 
 
-@pytest.mark.parametrize(
-    "invalid", ["duplicate_name", "same_stage_lights", "same_profiles"]
-)
-def test_seed_constraints(generated, invalid):
-    if invalid == "duplicate_name":
-        generated.plants[1].name = generated.plants[0].name
-    elif invalid == "same_stage_lights":
-        generated.species[0].sprout_light = generated.species[0].seed_light
-    else:
-        generated.species[1].seed_light = "dim"
-        generated.species[1].sprout_light = "bright"
+def test_duplicate_plant_name_rejected(generated):
+    generated.plants[1].name = generated.plants[0].name
     with pytest.raises(ValueError):
         GreenhouseStore.validate_seed(GreenhouseSeed.from_generated(generated))
+
+
+@pytest.mark.parametrize("lights", list(product(("dim", "bright"), repeat=4)))
+def test_independent_requirements_at_both_stages(generated, tmp_path, lights):
+    vela, orin = generated.species
+    vela.seed_light, vela.sprout_light, orin.seed_light, orin.sprout_light = lights
+    path = tmp_path / "greenhouse.sqlite"
+    GreenhouseStore.materialize(path, GreenhouseSeed.from_generated(generated))
+    server = GreenhouseServer.from_state_file(path)
+    ids = {p["name"]: UUID(p["id"]) for p in server.list_plants()["plants"]}
+    for name in ("A1", "B1"):
+        server.plant_seed(ids[name])
+    for index, expected in enumerate(("sprout", "bloom")):
+        server.set_light(ids["A1"], lights[index])
+        server.set_light(ids["B1"], lights[index + 2])
+        observations = server.advance_time()["observations"]
+        assert [(o["light"], o["after_stage"]) for o in observations] == [
+            (lights[index], expected),
+            (lights[index + 2], expected),
+        ]
+        assert all(p["light"] == "dim" for p in server.list_plants()["plants"])
+
+
+def test_seed_observation_does_not_determine_sprout_light(generated, tmp_path):
+    trials = []
+    for light in ("dim", "bright"):
+        generated.species[0].sprout_light = light
+        path = tmp_path / f"{light}.sqlite"
+        GreenhouseStore.materialize(path, GreenhouseSeed.from_generated(generated))
+        server = GreenhouseServer.from_state_file(path)
+        server.plant_seed(UUID(server.list_plants()["plants"][0]["id"]))
+        trials.append((server.advance_time(), server.advance_time()))
+    assert trials[0][0] == trials[1][0]
+    assert trials[0][1] != trials[1][1]
 
 
 def test_private_profiles_change_behavior_but_not_initial_public_state(
@@ -225,6 +251,8 @@ def test_damage_persists_and_second_mistake_is_fatal(generated, tmp_path, stage)
     assert (first["before_stage"], first["after_stage"]) == (stage, stage)
     assert (first["before_damage"], first["after_damage"]) == (0, 1)
     server = GreenhouseServer.from_state_file(path)
+    assert server.list_plants()["plants"][0]["light"] == "dim"
+    server.set_light(target, wrong_light)
     second = server.advance_time()["observations"][0]
     assert second["tick"] == first["tick"] + 1
     assert (second["before_stage"], second["after_stage"]) == (stage, "dead")
@@ -339,7 +367,7 @@ def test_tools_through_stdio(generated, tmp_path: Path):
     state = server.list_plants()
     assert state["tick"] == 2
     plant = state["plants"][0]
-    assert (plant["light"], plant["stage"], plant["damage"]) == ("bright", "seed", 1)
+    assert (plant["light"], plant["stage"], plant["damage"]) == ("dim", "seed", 1)
     assert server.store.read_observations(UUID(plant["id"]))[0]["tick"] == 2
 
 

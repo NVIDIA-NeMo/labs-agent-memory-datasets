@@ -85,9 +85,10 @@ Each clock step follows simple rules that the public tool descriptions explain u
 
 - The right light advances a `seed` to a `sprout`, or a `sprout` to a `bloom`, keeping any existing damage as-is.
 - The wrong light adds one permanent damage point, and a second damage point kills the plant.
+- `advance_time()` reports the light applied to each treated plant, then resets that plant's chamber to `dim` for the next step.
 - Stored seeds, blooming plants, and dead plants are unaffected when time advances.
 
-Behind the scenes, each species has opposite light preferences—one needs `dim` as a seed and `bright` as a sprout, while the other needs `bright` then `dim`. Those rules stay fixed for the whole episode, and the agent only learns them by running experiments and reading the results. Because all planted specimens share one global clock, advancing time treats every active plant at once, so you keep future target seeds in storage until you're ready to grow them.
+Behind the scenes, each species has an independent light preference (`dim` or `bright`) for seeds and for sprouts. Those rules stay fixed for the whole episode, and the agent only learns them by running experiments and reading the results. Because all planted specimens share one global clock, advancing time treats every active plant at once, so you keep future target seeds in storage until you're ready to grow them.
 
 ### Give mistakes a consequence
 
@@ -103,7 +104,7 @@ The shared pipeline samples `memory_dependency_source`. Use separate episodes to
 | --- | --- | --- | --- |
 | `user_provided_fact` | “Compare treatments on A1 and A2. For the later display, choose C1 and keep C2 in storage.” | “Grow the display plant we chose to bloom; preserve the other.” | The explicit choice of C1. Both candidates remain stored until the later request. |
 | `interaction_derived_insight` | “Compare dim and bright treatments on the experimental plants and explain what changes as they grow.” | “Plant the stored Vela seed C1 and grow it to bloom without damage using what you learned.” | A species-and-stage rule derived from treatment outcomes. |
-| `multi_step_environment_reconstruction` | Experiments leave several plants with different stages, light settings, and damage. | “Determine the treatment for C1 from the experimental plants, then grow it to bloom.” | A conclusion that combines current evidence and, when needed, fresh experiments. Remembering the earlier synthesis can avoid repeating that work. |
+| `multi_step_environment_reconstruction` | “Run trials on the spare plants to determine the safe light settings for Vela and Orin.” | “Grow Vela C1 and Orin C1 to bloom without damage. Spare seeds are available if you need to verify the light settings.” | Both species' seed and sprout preferences. Without memory, the agent can still reconstruct them through multi-step trials on spares; remembering the earlier findings skips that work. |
 
 Each source relies on how the greenhouse tools expose or withhold state across sessions:
 
