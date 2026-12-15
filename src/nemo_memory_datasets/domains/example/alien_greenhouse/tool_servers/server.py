@@ -46,10 +46,8 @@ class Species(SpeciesBase, table=True):
     __tablename__ = "species"
     __table_args__ = (
         UniqueConstraint("name"),
-        UniqueConstraint("seed_light"),
         CheckConstraint("seed_light IN ('dim', 'bright')"),
         CheckConstraint("sprout_light IN ('dim', 'bright')"),
-        CheckConstraint("seed_light != sprout_light"),
     )
     id: UUID = ColumnField(primary_key=True)
 
@@ -231,6 +229,8 @@ class GreenhouseStore(SqliteStateStore[GreenhouseSeed]):
                     before_damage=before_damage,
                     after_damage=plant.damage,
                 )
+                # Inventory shows the next setting, so it cannot reveal the last treatment.
+                plant.light = "dim"
                 session.add(observation)
                 observations.append(observation.model_dump(mode="json"))
             return {"tick": clock.tick, "observations": observations}
@@ -268,11 +268,11 @@ class GreenhouseServer(StatefulMcpServer[GreenhouseStore]):
         return self.store.plant_seed(plant_id)
 
     def set_light(self, plant_id: UUID, light: Light) -> dict:
-        """Set one plant's chamber light. The setting persists across clock steps and sessions until changed. This does not advance the clock."""
+        """Set one plant's chamber light. After each treatment the chamber resets to dim. This does not advance the clock."""
         return self.store.set_light(plant_id, light)
 
     def advance_time(self) -> dict:
-        """Advance the global clock by one step and treat every seed and sprout with its current light. Suitable light advances growth. Unsuitable light adds one permanent damage point. Two damage points kill the plant. Stored seeds, blooms, and dead plants are unchanged. Return the global clock value and observations for all treated plants. Light settings persist until changed."""
+        """Advance the global clock by one step and treat every seed and sprout with its current light. Suitable light advances growth. Unsuitable light adds one permanent damage point. Two damage points kill the plant. Stored seeds, blooms, and dead plants are unchanged. Return the global clock value and observations for all treated plants. Each species has one fixed suitable light per growth stage. Treated chambers reset to dim."""
         return self.store.advance_time()
 
 

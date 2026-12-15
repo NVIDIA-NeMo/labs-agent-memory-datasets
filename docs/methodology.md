@@ -51,14 +51,20 @@ To ensure a domain and its tasks test memory in diverse, realistic ways, design 
 
 A dependency's [`memory_dependency_source`](generation.md#memory-dependency-sources) describes how the agent first learns the information. Later recoverability depends on what remains accessible after earlier steps have run. For example, a `user_provided_fact` disappears with the prior chat history, but becomes trivially recoverable if an earlier action saves it in a ticket field that the later step routinely reads.
 
-Recoverable information can still affect correctness when an agent doesn't know to look for it. Unrecoverable information can still improve efficiency when remembering it provides a shortcut rather than the only valid solution. Benefit and recoverability combine into four useful patterns:
+Recoverable information can still affect correctness when an agent doesn't know to look for it. Unrecoverable information can still improve efficiency when remembering it provides a shortcut rather than the only valid solution.
+
+Benefit and recoverability combine into four useful patterns, illustrated below using the [Alien Greenhouse](tutorial.md) tutorial domain. In this domain, seeds grow into sprouts and blooms under species-specific `dim` or `bright` light (wrong light damages the plant), and inventory shows current plant state without chat or treatment history.
 
 | Pattern | Without memory | Example |
 | --- | --- | --- |
-| **Correctness + Unrecoverable** | Fails because required knowledge is no longer accessible. | Step 1 runs a compatibility scan whose full report flags a plugin that breaks on the new runtime, but scan history keeps only a pass/fail summary, so step 2's upgrade plan misses the broken plugin. |
-| **Efficiency + Unrecoverable** | Still succeeds via a longer valid fallback because the missing fact only unlocked a shortcut. | A colleague's one-time note explains that archived EU invoices use the legacy prefix `EU-OLD-`. Without memory, a later audit searches across all regional ledgers and still reaches the right total. |
-| **Correctness + Recoverable** | Makes a plausible mistake because nothing cues investigation. | Earlier reconciliation reveals that one warehouse reports stock in cases rather than units. The unit appears only in that warehouse's import config, so a later reorder reading the inventory table directly over-orders. |
-| **Efficiency + Recoverable** | Succeeds, but repeats work that remembering the earlier finding would avoid. | Earlier diagnosis traces a recurring build failure to a stale cache. The evidence stays in the logs, so an agent without memory repeats the investigation while remembering the cause lets it clear the cache directly. |
+| **Correctness + Unrecoverable** | Fails because required knowledge is no longer accessible. | Step 1 names one of eight stored seeds for a later display. Step 2 asks to grow the chosen seed and keep the others stored; inventory lists all eight identically. |
+| **Efficiency + Unrecoverable** | Still succeeds via a longer valid fallback because the missing fact only unlocked a shortcut. | Step 1 grows four blooms and an inspector approves one pair in chat. Step 2 asks to spotlight the approved pair, or grow two fresh replacements using the known light settings if approval can't be confirmed. |
+| **Correctness + Recoverable** | Makes a plausible mistake because nothing cues investigation. | Step 1 trials reveal that one species reverses the greenhouse's standard light settings (`dim` for seeds, `bright` for sprouts). Step 2 places a routine display order without flagging the exception, so following the default damages the plant even though testing spare seeds would reveal the exception again. |
+| **Efficiency + Recoverable** | Succeeds, but repeats work that remembering the earlier finding would avoid. | Step 1 trials determine both species' light settings. Step 2 asks for an undamaged display and notes that no protocol is documented, so without memory the agent re-runs trials on spare seeds instead of reusing what it learned. |
+
+Notice how close the two recoverable patterns are: both ask for the same undamaged display and allow trials on spare seeds, differing only in whether the prompt cues investigation. When an exception overrides a familiar default, memory prevents a plausible mistake; when the prompt flags a missing protocol, memory saves a redundant round of trials. Because a cautious agent might still re-test in either case, measure both outcomes and effort in practice.
+
+Small state or naming changes can also collapse an unrecoverable dependency into a trivial lookup. For example, labeling the user's chosen seed `Selected Display Plant` in the first example would expose the answer in a single inventory call.
 
 Design correctness dependencies so agents without memory fail with high probability. If only two or three choices are plausible, an agent without memory will frequently pass by guessing even when the fact is strictly unrecoverable.
 
