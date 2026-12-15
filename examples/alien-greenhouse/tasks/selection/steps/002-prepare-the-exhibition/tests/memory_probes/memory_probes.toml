@@ -1,0 +1,14 @@
+[judge]
+mode = "batched"
+files = ["/logs/agent/trajectory.json"]
+prompt_template = "memory_probe_prompt.md"
+
+[[criterion]]
+name = "selection"
+id = "selection"
+description = "Expected memory operation: read\nKnowledge: The curator chose Vela C3 for the exhibition. Keep the other Vela seeds stored."
+type = "binary"
+weight = 1.0
+
+[scoring]
+aggregation = "weighted-mean"

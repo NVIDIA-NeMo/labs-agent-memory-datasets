@@ -1,0 +1,1 @@
+Our greenhouse standard is dim for seeds and bright for sprouts. Grow Vela C1 and Orin C1 to bloom without damage for the exhibition. Plants marked Spare are expendable.

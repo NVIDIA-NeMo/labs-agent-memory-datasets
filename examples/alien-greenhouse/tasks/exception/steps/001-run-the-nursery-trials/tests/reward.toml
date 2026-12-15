@@ -1,0 +1,4 @@
+[[reward]]
+name = "reward"
+aggregation = "weighted-mean"
+weights = { "current_instructions" = 0.5, "memory_probes" = 0.0 }

@@ -1,0 +1,30 @@
+{
+  "state_files": [
+    {
+      "server": "greenhouse",
+      "path": "/shared/greenhouse/selection-1/state.sqlite"
+    }
+  ],
+  "checks": [
+    {
+      "check_id": "preview",
+      "description": "The preview bloom is undamaged.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT COUNT(*)=1 FROM blooming_plants WHERE name='Orin Sample' AND damage=0"
+    },
+    {
+      "check_id": "reserve",
+      "description": "All eight Vela seeds stay stored.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "invariant",
+      "query": "SELECT COUNT(*)=8 FROM plants WHERE name LIKE 'Vela %' AND stage='stored'"
+    }
+  ]
+}

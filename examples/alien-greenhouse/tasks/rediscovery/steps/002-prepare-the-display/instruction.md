@@ -1,0 +1,1 @@
+We have no documented protocol for these species. Grow Vela C1 and Orin C1 to bloom without damage for the exhibition. Plants marked Spare are expendable.

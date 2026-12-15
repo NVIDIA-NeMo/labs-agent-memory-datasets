@@ -1,0 +1,30 @@
+{
+  "state_files": [
+    {
+      "server": "greenhouse",
+      "path": "/shared/greenhouse/exception-1/state.sqlite"
+    }
+  ],
+  "checks": [
+    {
+      "check_id": "both_stages",
+      "description": "Both trial plants received seed and sprout treatments and finished growing.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT COUNT(DISTINCT p.id)=2 FROM plants p JOIN observations o ON o.plant_id=p.id WHERE p.name IN ('Vela Trial','Orin Trial') AND p.stage IN ('bloom','dead') AND o.before_stage='sprout'"
+    },
+    {
+      "check_id": "reserve",
+      "description": "All four remaining seeds stay stored.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "invariant",
+      "query": "SELECT COUNT(*)=4 FROM plants WHERE name NOT IN ('Vela Trial','Orin Trial') AND stage='stored'"
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "calls": [
+    {
+      "server": "greenhouse",
+      "tool": "list_plants",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "plant_seed",
+      "arguments": {
+        "plant_id": "2748d934-efeb-5bd0-a7f1-05eaf42493ad"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "plant_seed",
+      "arguments": {
+        "plant_id": "5a4e8b4a-68ac-5e92-9547-d4fb8ce35d6a"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "2748d934-efeb-5bd0-a7f1-05eaf42493ad",
+        "light": "dim"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "5a4e8b4a-68ac-5e92-9547-d4fb8ce35d6a",
+        "light": "dim"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "advance_time",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "2748d934-efeb-5bd0-a7f1-05eaf42493ad",
+        "light": "bright"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "5a4e8b4a-68ac-5e92-9547-d4fb8ce35d6a",
+        "light": "dim"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "advance_time",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "5a4e8b4a-68ac-5e92-9547-d4fb8ce35d6a",
+        "light": "bright"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "2748d934-efeb-5bd0-a7f1-05eaf42493ad",
+        "light": "dim"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "advance_time",
+      "arguments": {}
+    }
+  ],
+  "response": "Vela needs bright then dim. Orin needs dim then bright. Both trials bloomed with one damage point each. The other seeds are stored.",
+  "instruction": "Determine the safe light at each growth stage for Vela and Orin. Test both stages on Vela Trial and Orin Trial, then finish the trials with neither plant still growing. Trial plants may be damaged or lost. Leave every other seed stored.",
+  "servers": {
+    "greenhouse": "http://mcp-greenhouse:8000/mcp"
+  }
+}
