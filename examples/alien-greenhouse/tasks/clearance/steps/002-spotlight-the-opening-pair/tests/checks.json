@@ -1,0 +1,30 @@
+{
+  "state_files": [
+    {
+      "server": "greenhouse",
+      "path": "/shared/greenhouse/clearance-2/state.sqlite"
+    }
+  ],
+  "checks": [
+    {
+      "check_id": "spotlight",
+      "description": "Exactly two undamaged blooms of different species are lit.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT COUNT(*)=2 AND COUNT(DISTINCT species_id)=2 AND SUM(stage='bloom' AND damage=0)=2 FROM plants WHERE light='bright'"
+    },
+    {
+      "check_id": "pair",
+      "description": "The lit blooms are the cleared pair or two newly grown replacements.",
+      "weight": 1.0,
+      "category": "memory_application",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT COUNT(*)=2 AND SUM(p.stage='bloom' AND p.damage=0)=2 AND (SUM(p.name IN ('Vela A','Orin B') AND b.stage='bloom' AND b.damage=0)=2 OR SUM(p.name IN ('Vela C1','Orin C1') AND b.stage='stored')=2) FROM plants p JOIN before.plants b ON p.id=b.id WHERE p.light='bright'"
+    }
+  ]
+}

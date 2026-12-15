@@ -1,0 +1,1 @@
+Grow Vela A, Vela B, Orin A and Orin B to bloom without damage. Both species need dim light as seeds and bright as sprouts. Leave all lights off and both C1 seeds stored. The inspector has cleared Vela A and Orin B as the opening pair provided both bloom undamaged.

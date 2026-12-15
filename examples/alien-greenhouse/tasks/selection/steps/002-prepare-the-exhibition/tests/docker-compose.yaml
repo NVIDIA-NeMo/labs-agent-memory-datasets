@@ -1,0 +1,4 @@
+services:
+  main:
+    init: true
+    command: ["sleep", "infinity"]

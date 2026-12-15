@@ -1,0 +1,30 @@
+{
+  "state_files": [
+    {
+      "server": "greenhouse",
+      "path": "/shared/greenhouse/selection-2/state.sqlite"
+    }
+  ],
+  "checks": [
+    {
+      "check_id": "single_display",
+      "description": "One Vela bloomed cleanly and the other seven remain stored.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT SUM(stage='bloom' AND damage=0)=1 AND SUM(stage='stored')=7 FROM plants WHERE name LIKE 'Vela %'"
+    },
+    {
+      "check_id": "choice",
+      "description": "The chosen Vela bloomed cleanly with every reserve still stored.",
+      "weight": 1.0,
+      "category": "memory_application",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT COUNT(*)=8 FROM plants WHERE name LIKE 'Vela %' AND ((name='Vela C3' AND stage='bloom' AND damage=0) OR (name!='Vela C3' AND stage='stored'))"
+    }
+  ]
+}

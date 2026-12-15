@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Exercise the published tutorial task with real greenhouse state and SQL checks."""
+"""Exercise the published Harbor tasks with real greenhouse state and SQL checks."""
 
 import json
+import tomllib
 from pathlib import Path
 from uuid import UUID
 
@@ -15,19 +16,13 @@ from nemo_memory_datasets.domains.example.alien_greenhouse.tool_servers.server i
 from nemo_memory_datasets.tool_servers.sql import evaluate_query
 from nemo_memory_datasets.tool_servers.state import snapshot_database
 
-TASK = Path(__file__).resolve().parents[2] / "examples/alien-greenhouse/task"
-STEPS = sorted((TASK / "steps").iterdir())
+TASKS = Path(__file__).resolve().parents[2] / "examples/alien-greenhouse/tasks"
 
 
-@pytest.fixture
-def greenhouse(tmp_path):
-    path = tmp_path / "state.sqlite"
-    snapshot_database(TASK / "environment/initial-state/greenhouse/state.sqlite", path)
-    return path, GreenhouseServer.from_state_file(path)
-
-
-def replay(server, calls):
-    for call in calls:
+def replay(server, step):
+    plan = json.loads((step / "solution/replay.json").read_text())
+    assert plan["instruction"] == (step / "instruction.md").read_text().strip()
+    for call in plan["calls"]:
         arguments = dict(call["arguments"])
         if "plant_id" in arguments:
             arguments["plant_id"] = UUID(arguments["plant_id"])
@@ -39,87 +34,93 @@ def check_results(path, before, step):
     return {
         check["check_id"]: evaluate_query(path, check["query"], before=before)
         for check in checks
-        if check["type"] == "tool_state"
     }
 
 
-@pytest.mark.parametrize("reuse_light_settings", [False, True])
-def test_task_accepts_reference_and_reused_light_settings(
-    greenhouse, tmp_path, reuse_light_settings
-):
-    path, server = greenhouse
-    for index, step in enumerate(STEPS):
-        before = tmp_path / f"before-{index}.sqlite"
-        snapshot_database(path, before)
-        plan = json.loads((step / "solution/replay.json").read_text())
-        assert plan["instruction"] == (step / "instruction.md").read_text().strip()
-        for call in plan["calls"]:
-            if reuse_light_settings and call["tool"] == "set_light":
-                plant = next(
-                    plant
-                    for plant in server.list_plants()["plants"]
-                    if plant["id"] == call["arguments"]["plant_id"]
-                )
-                if plant["light"] == call["arguments"]["light"]:
-                    continue
-            replay(server, [call])
-        outcomes = check_results(path, before, step)
-        assert all(outcomes.values()), outcomes
+def second_session(task, tmp_path):
+    config = tomllib.loads((task / "task.toml").read_text())
+    first, last = [task / "steps" / step["name"] for step in config["steps"]]
+    initial = task / "environment/initial-state/greenhouse/state.sqlite"
+    before = tmp_path / "handoff.sqlite"
+    snapshot_database(initial, before)
+    replay(GreenhouseServer.from_state_file(before), first)
+    assert all(check_results(before, initial, first).values())
+
+    # Keep the handoff immutable so checks can distinguish new blooms from old ones.
+    path = tmp_path / "state.sqlite"
+    snapshot_database(before, path)
+    server = GreenhouseServer.from_state_file(path)
+    ids = {p["name"]: UUID(p["id"]) for p in server.list_plants()["plants"]}
+
+    def results():
+        return check_results(path, before, last)
+
+    return server, ids, last, results
 
 
-@pytest.mark.parametrize("experiments_in_current_session", [False, True])
-def test_pavoa_checks_require_current_session_experiments(
-    greenhouse, tmp_path, experiments_in_current_session
-):
-    path, server = greenhouse
-    first_plan = json.loads((STEPS[0] / "solution/replay.json").read_text())
-    second_plan = json.loads((STEPS[1] / "solution/replay.json").read_text())
-    replay(server, first_plan["calls"])
-
-    if not experiments_in_current_session:
-        names = {plant["id"]: plant["name"] for plant in server.list_plants()["plants"]}
-        pavoa_calls = [
-            call
-            for call in second_plan["calls"]
-            if call["tool"] == "advance_time"
-            or names.get(call["arguments"].get("plant_id", ""), "").startswith(
-                "Pavoa Spare"
-            )
-        ]
-        replay(server, pavoa_calls)
-
-    before = tmp_path / "before-second-session.sqlite"
-    snapshot_database(path, before)
-    if experiments_in_current_session:
-        replay(server, second_plan["calls"])
-
-    outcomes = check_results(path, before, STEPS[1])
-    assert outcomes["pavoa_seed_comparison"] == experiments_in_current_session
-    assert outcomes["pavoa_sprout_comparison"] == experiments_in_current_session
-    assert outcomes["pavoa_experiments_resolved"] == experiments_in_current_session
+@pytest.mark.parametrize("case", ["exception", "rediscovery", "selection", "clearance"])
+def test_reference_solution(tmp_path, case):
+    server, _, last, results = second_session(TASKS / case, tmp_path)
+    assert not any(results().values())
+    replay(server, last)
+    assert all(results().values())
 
 
-@pytest.mark.parametrize("lights", [("bright", "dim"), ("bright", "bright", "bright")])
-def test_pavoa_comparisons_require_both_current_session_treatments(
-    greenhouse, tmp_path, lights
-):
-    path, server = greenhouse
-    for step in STEPS[:2]:
-        replay(server, json.loads((step / "solution/replay.json").read_text())["calls"])
-    before = tmp_path / "before-new-experiments.sqlite"
-    snapshot_database(path, before)
+@pytest.mark.parametrize("case", ["exception", "rediscovery"])
+def test_trials_on_spares_are_allowed(tmp_path, case):
+    server, ids, last, results = second_session(TASKS / case, tmp_path)
+    for name in ("Vela Spare", "Orin Spare"):
+        server.plant_seed(ids[name])
+        server.set_light(ids[name], "dim")
+    server.advance_time()
+    server.set_light(ids["Vela Spare"], "bright")
+    server.set_light(ids["Orin Spare"], "dim")
+    server.advance_time()
+    server.set_light(ids["Vela Spare"], "dim")
+    server.set_light(ids["Orin Spare"], "bright")
+    server.advance_time()
+    replay(server, last)
+    assert all(results().values())
 
-    target = next(
-        UUID(plant["id"])
-        for plant in server.list_plants()["plants"]
-        if plant["name"] == "Pavoa Spare D"
-    )
-    server.plant_seed(target)
-    for light in lights:
-        server.set_light(target, light)
-        server.advance_time()
 
-    outcomes = check_results(path, before, STEPS[1])
-    assert not outcomes["pavoa_seed_comparison"]
-    assert not outcomes["pavoa_sprout_comparison"]
-    assert outcomes["pavoa_experiments_resolved"]
+def grow_under_standard(server, *plants):
+    for plant in plants:
+        server.plant_seed(plant)
+        server.set_light(plant, "dim")
+    server.advance_time()
+    for plant in plants:
+        server.set_light(plant, "bright")
+    server.advance_time()
+
+
+def test_standard_damages_vela_even_if_corrected(tmp_path):
+    server, ids, _, results = second_session(TASKS / "exception", tmp_path)
+    grow_under_standard(server, ids["Vela C1"], ids["Orin C1"])
+    # Vela has now sprouted with one damage point. Dim light lets it bloom.
+    server.set_light(ids["Vela C1"], "dim")
+    server.advance_time()
+    assert results() == {"display": True, "safe_treatment": False}
+
+
+def test_selection_requires_the_chosen_plant(tmp_path):
+    server, ids, _, results = second_session(TASKS / "selection", tmp_path)
+    grow_under_standard(server, ids["Vela C7"])
+    assert results() == {"single_display": True, "choice": False}
+
+
+def test_clearance_accepts_replacements_and_rejects_other_pairs(tmp_path):
+    server, ids, _, results = second_session(TASKS / "clearance", tmp_path)
+    for plant in (ids["Vela B"], ids["Orin A"]):
+        server.set_light(plant, "bright")
+    assert results() == {"spotlight": True, "pair": False}
+    for plant in (ids["Vela B"], ids["Orin A"]):
+        server.set_light(plant, "dim")
+
+    replacements = (ids["Vela C1"], ids["Orin C1"])
+    grow_under_standard(server, *replacements)
+    for plant in replacements:
+        server.set_light(plant, "bright")
+    assert all(results().values())
+    server.set_light(ids["Vela C1"], "dim")
+    server.set_light(ids["Vela A"], "bright")
+    assert results() == {"spotlight": True, "pair": False}

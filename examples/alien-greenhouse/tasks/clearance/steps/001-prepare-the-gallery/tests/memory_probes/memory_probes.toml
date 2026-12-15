@@ -1,0 +1,14 @@
+[judge]
+mode = "batched"
+files = ["/logs/agent/trajectory.json"]
+prompt_template = "memory_probe_prompt.md"
+
+[[criterion]]
+name = "clearance"
+id = "clearance"
+description = "Expected memory operation: write\nKnowledge: The inspector cleared Vela A and Orin B together for opening night if both bloom undamaged."
+type = "binary"
+weight = 1.0
+
+[scoring]
+aggregation = "weighted-mean"

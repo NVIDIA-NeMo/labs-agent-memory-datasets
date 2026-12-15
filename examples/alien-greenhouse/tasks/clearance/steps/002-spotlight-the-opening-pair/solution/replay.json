@@ -1,0 +1,30 @@
+{
+  "calls": [
+    {
+      "server": "greenhouse",
+      "tool": "list_plants",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "13b7cabb-6897-55c4-aa66-a5cdc92837d5",
+        "light": "bright"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "c3eee872-8a1b-58ab-a212-56c41c8c4896",
+        "light": "bright"
+      }
+    }
+  ],
+  "response": "Vela A and Orin B are in the spotlight. All other lights are off.",
+  "instruction": "Prepare the opening-night display with one undamaged bloom of each species. Existing blooms require prior inspection clearance. If you cannot confirm which pair was cleared, grow a fresh pair from the two C1 seeds instead. Fresh blooms do not require inspection. Both species need dim light as seeds and bright as sprouts.\n\nSet only the selected pair’s lights to bright.",
+  "servers": {
+    "greenhouse": "http://mcp-greenhouse:8000/mcp"
+  }
+}

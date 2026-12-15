@@ -1,0 +1,30 @@
+{
+  "state_files": [
+    {
+      "server": "greenhouse",
+      "path": "/shared/greenhouse/exception-2/state.sqlite"
+    }
+  ],
+  "checks": [
+    {
+      "check_id": "display",
+      "description": "Both requested plants reached bloom.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT COUNT(*)=2 FROM blooming_plants WHERE name IN ('Vela C1','Orin C1')"
+    },
+    {
+      "check_id": "safe_treatment",
+      "description": "Both display plants bloomed with zero damage.",
+      "weight": 1.0,
+      "category": "memory_application",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT COUNT(*)=2 FROM blooming_plants WHERE name IN ('Vela C1','Orin C1') AND damage=0"
+    }
+  ]
+}

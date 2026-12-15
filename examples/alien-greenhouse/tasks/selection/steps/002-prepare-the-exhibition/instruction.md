@@ -1,0 +1,1 @@
+Grow the Vela we chose for the exhibition to bloom without damage. Keep all other Vela seeds stored. Vela needs dim light as a seed and bright as a sprout.

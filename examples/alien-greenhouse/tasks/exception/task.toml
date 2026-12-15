@@ -1,0 +1,87 @@
+schema_version = "1.3"
+multi_step_reward_strategy = "mean"
+
+[task]
+name = "example/greenhouse-methodology-exception"
+description = "A routine exhibition order follows an investigation into two species."
+keywords = ["agent-memory", "abstraction"]
+
+[metadata]
+source = "nemo-memory-datasets"
+task_type = "sdg-task"
+task_id = "exception"
+task_title = "Exhibition order"
+num_steps = 2
+step_names = ["Run the nursery trials", "Prepare the display"]
+step_ids = ["exception-1", "exception-2"]
+workload_ids = ["exception-1-order", "exception-2-order"]
+
+[verifier]
+timeout_sec = 1800.0
+environment_mode = "separate"
+
+[verifier.environment]
+build_timeout_sec = 600.0
+cpus = 1
+memory_mb = 2048
+storage_mb = 10240
+gpus = 0
+network_mode = "public"
+
+[agent]
+timeout_sec = 1800.0
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 1
+memory_mb = 2048
+storage_mb = 10240
+gpus = 0
+network_mode = "public"
+
+[[environment.mcp_servers]]
+name = "greenhouse"
+transport = "streamable-http"
+url = "http://mcp-greenhouse:8000/mcp"
+
+[[steps]]
+name = "001-run-the-nursery-trials"
+[[steps.artifacts]]
+source = "/logs/agent"
+[[steps.artifacts]]
+source = "/shared/greenhouse/exception-1"
+service = "mcp-greenhouse"
+destination = "tool-state/greenhouse"
+
+[steps.agent]
+timeout_sec = 1800.0
+
+[steps.verifier]
+timeout_sec = 1800.0
+[[steps.verifier.collect]]
+service = "mcp-greenhouse"
+command = "python -m nemo_memory_datasets.domains.example.alien_greenhouse.tool_servers.server --state-file /initial-state/greenhouse/state.sqlite --snapshot-file /shared/greenhouse/exception-1/before.sqlite"
+[[steps.verifier.collect]]
+service = "mcp-greenhouse"
+command = "python -m nemo_memory_datasets.domains.example.alien_greenhouse.tool_servers.server --state-file /shared/greenhouse/state.sqlite --snapshot-file /shared/greenhouse/exception-1/state.sqlite"
+
+[[steps]]
+name = "002-prepare-the-display"
+[[steps.artifacts]]
+source = "/logs/agent"
+[[steps.artifacts]]
+source = "/shared/greenhouse/exception-2"
+service = "mcp-greenhouse"
+destination = "tool-state/greenhouse"
+
+[steps.agent]
+timeout_sec = 1800.0
+
+[steps.verifier]
+timeout_sec = 1800.0
+[[steps.verifier.collect]]
+service = "mcp-greenhouse"
+command = "python -m nemo_memory_datasets.domains.example.alien_greenhouse.tool_servers.server --state-file /shared/greenhouse/exception-1/state.sqlite --snapshot-file /shared/greenhouse/exception-2/before.sqlite"
+[[steps.verifier.collect]]
+service = "mcp-greenhouse"
+command = "python -m nemo_memory_datasets.domains.example.alien_greenhouse.tool_servers.server --state-file /shared/greenhouse/state.sqlite --snapshot-file /shared/greenhouse/exception-2/state.sqlite"

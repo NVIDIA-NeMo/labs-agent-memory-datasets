@@ -1,3 +1,0 @@
-[[reward]]
-aggregation = "weighted-mean"
-weights = { "agent_response" = 2.0 }
