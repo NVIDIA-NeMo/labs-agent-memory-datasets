@@ -54,7 +54,7 @@ class Species(SpeciesBase, table=True):
 
 class PlantBase(GreenhouseModel):
     name: str = Field(min_length=1)
-    light: Light = ColumnField(default="dim", sa_type=String)
+    light: Literal["off", "dim", "bright"] = ColumnField(default="off", sa_type=String)
 
 
 class PlantGeneration(PlantBase):
@@ -75,7 +75,7 @@ class Plant(PlantBase, table=True):
     __tablename__ = "plants"
     __table_args__ = (
         UniqueConstraint("name"),
-        CheckConstraint("light IN ('dim', 'bright')"),
+        CheckConstraint("light IN ('off', 'dim', 'bright')"),
         CheckConstraint("stage IN ('stored', 'seed', 'sprout', 'bloom', 'dead')"),
         CheckConstraint("stage != 'stored' OR damage = 0"),
         CheckConstraint("damage BETWEEN 0 AND 2"),
@@ -200,15 +200,23 @@ class GreenhouseStore(SqliteStateStore[GreenhouseSeed]):
 
     def advance_time(self) -> dict:
         with self.transaction() as session:
-            clock = session.get(GreenhouseClock, 1)
-            clock.tick += 1
-            observations = []
-            for plant, species in session.exec(
+            growing = session.exec(
                 select(Plant, Species)
                 .join(Species, Plant.species_id == Species.id)
                 .where(Plant.stage.in_(("seed", "sprout")))
                 .order_by(Plant.name)
-            ):
+            ).all()
+            # Validate every chamber before advancing the shared clock or treating any plant.
+            unlit = [plant.name for plant, _ in growing if plant.light == "off"]
+            if unlit:
+                raise ValueError(
+                    "Set light to dim or bright before advancing time. "
+                    f"Plants with lights off: {', '.join(unlit)}"
+                )
+            clock = session.get(GreenhouseClock, 1)
+            clock.tick += 1
+            observations = []
+            for plant, species in growing:
                 before = plant.stage
                 before_damage = plant.damage
                 required = (
@@ -230,7 +238,7 @@ class GreenhouseStore(SqliteStateStore[GreenhouseSeed]):
                     after_damage=plant.damage,
                 )
                 # Inventory shows the next setting, so it cannot reveal the last treatment.
-                plant.light = "dim"
+                plant.light = "off"
                 session.add(observation)
                 observations.append(observation.model_dump(mode="json"))
             return {"tick": clock.tick, "observations": observations}
@@ -268,11 +276,11 @@ class GreenhouseServer(StatefulMcpServer[GreenhouseStore]):
         return self.store.plant_seed(plant_id)
 
     def set_light(self, plant_id: UUID, light: Light) -> dict:
-        """Set one plant's chamber light. After each treatment the chamber resets to dim. This does not advance the clock."""
+        """Set one plant's chamber light to dim or bright. Chambers start off and reset to off after each treatment. This does not advance the clock."""
         return self.store.set_light(plant_id, light)
 
     def advance_time(self) -> dict:
-        """Advance the global clock by one step and treat every seed and sprout with its current light. Suitable light advances growth. Unsuitable light adds one permanent damage point. Two damage points kill the plant. Stored seeds, blooms, and dead plants are unchanged. Return the global clock value and observations for all treated plants. Each species has one fixed suitable light per growth stage. Treated chambers reset to dim."""
+        """Advance the global clock by one step and treat every seed and sprout with its current light. Each growing plant must be set to dim or bright first, or the call fails with no changes. Suitable light advances growth. Unsuitable light adds one permanent damage point. Two damage points kill the plant. Stored seeds, blooms, and dead plants are unchanged. Return the global clock value and observations for all treated plants. Each species has one fixed suitable light per growth stage. Treated chambers reset to off."""
         return self.store.advance_time()
 
 

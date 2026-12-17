@@ -27,7 +27,9 @@ The package contains:
 
 Harbor exposes only the instructions and public tools to the evaluated agent—keep the initial database, tests, and reference solutions outside the agent's workspace because they contain private answers.
 
-SQL checks verify controlled comparisons, preserved seeds, and damage-free targets across observation and plant state, while response checks grade the agent's reported evidence and conclusions (memory probes are diagnostic only). Treated chamber lights reset to dim after each clock step. Session 2's Pavoa checks require fresh treatment observations recorded after session 2 begins.
+SQL checks verify controlled comparisons, preserved seeds, and damage-free targets across observation and plant state, while response checks grade the agent's reported evidence and conclusions (memory probes are diagnostic only). Session 2's Pavoa checks require fresh treatment observations recorded after session 2 begins.
+
+After treatment each chamber resets to off. Agents must set every growing plant to dim or bright before advancing time; if any is still off, the step fails without changing state.
 
 The reference solution is just one valid plan—checks also accept fewer experimental plants or staggered planting as long as they satisfy the instructions (see [qualification results](../../../docs/evaluation.md#read-the-result) for what a passing oracle replay covers).
 
