@@ -1,6 +1,6 @@
 # Test the dataset viewer
 
-This guide applies to `applications/dataset-viewer`. Tests must show which user behavior they protect. Keep the existing file layout. A test count or coverage percentage does not show whether the assertions detect a defect.
+Use this guide when testing `applications/dataset-viewer`. Keep the existing file layout and make sure every test shows which user behavior it protects—treat test counts and coverage percentages as diagnostics rather than targets.
 
 ## Test levels
 
@@ -25,21 +25,21 @@ This guide applies to `applications/dataset-viewer`. Tests must show which user 
 
 ## Dependency boundaries
 
-Pass test registries to `registered_servers`. Do not replace private registry globals or entries in `sys.modules`. Keep a separate test for the default path that imports a real registry module.
+Pass test registries to `registered_servers` instead of replacing private registry globals or `sys.modules` entries, and keep a separate test for the default path that imports a real registry module.
 
-Keep local parsing, graph edits, validation, serialization, and artifact handling real. Replace external provider calls and unavailable browser APIs at their public boundary. Restore global and environment changes after each test. Do not add an injectable parameter for each internal helper.
+Keep local parsing, graph edits, validation, serialization, and artifact handling real, replacing only external provider calls and unavailable browser APIs at their public boundary (without adding an injectable parameter to every internal helper), and restore any global or environment changes after each test.
 
-The native file helper replaces the operating system picker. It buffers writes until `close()` and discards pending data on `abort()`. Its successful saves use real files. Unit tests cover rejected writes, close failures, denied permission, and incorrect saved content. These substitutes do not test the browser's native permission dialog or operating system file guarantees. Check those manually when changing native file access.
+The native file helper replaces the OS file picker—buffering writes until `close()`, discarding pending data on `abort()`, and writing real files on success—while unit tests cover rejected writes, close failures, denied permissions, and mismatched saved content. Because these substitutes can't exercise the browser's native permission dialog or OS file guarantees, check those manually when changing native file access.
 
-The browser tests do not call a live model. They test the request and review flow, not the quality of generated text.
+Browser tests don't call a live model; they verify the request and review flow rather than generated text quality.
 
 ## Run checks
 
-Use Node.js 22 or later. Install the Python project from the repository root:
+Use Node.js 22 or later. Install the Python project from the repository root and run the viewer suites:
 
-```sh
+```bash
 uv sync --frozen --group dev
-uv run python -m pytest --no-cov --import-mode=prepend -q applications/dataset-viewer/test_viewer_environment.py
+uv run --frozen pytest --no-cov --import-mode=prepend -q applications/dataset-viewer/test_viewer_environment.py
 cd applications/dataset-viewer
 npm ci
 npm test
@@ -49,14 +49,12 @@ npm run test:static
 npm run test:e2e
 ```
 
-The dataset viewer workflow runs on pull requests and pushes to `main` when files in `applications/dataset-viewer/` or `src/`, `pyproject.toml`, `uv.lock`, or the viewer workflow change. Python source and dependency changes are included because the local backend imports the package. Manual workflow dispatch always runs both viewer jobs.
+The dataset viewer CI workflow runs the Python, TypeScript (checked during `npm run build`), production-browser, and development-browser suites on pull requests and pushes to `main` whenever `applications/dataset-viewer/`, `src/`, `pyproject.toml`, `uv.lock`, or the workflow changes (since the local backend imports the Python package), and always runs both viewer jobs on manual dispatch. Run all viewer suites locally when changing shared data or save behavior.
 
-A separate CI job scans `package-lock.json` with Trivy 0.76.2, including development dependencies, and fails on any reported vulnerability. To run the same scan locally from the repository root after installing Trivy:
+A separate CI job scans `package-lock.json` (including development dependencies) with Trivy and fails on any reported vulnerability. To run the same scan locally from the repository root after installing Trivy:
 
-```sh
+```bash
 trivy fs --scanners vuln --include-dev-deps --exit-code 1 --disable-telemetry applications/dataset-viewer/package-lock.json
 ```
 
-The viewer CI job runs the Python, TypeScript, production-browser, and development-browser suites. The build also checks TypeScript. Run all viewer suites when changing shared data or save behavior.
-
-For a focused test edit, first run its test file. Then make a temporary defect in the protected code and confirm that the test fails for the expected reason. For example, insert an incorrect summary or bypass saved-file verification. Restore the code after the check. Record the defect and result in the merge request; do not keep a second test that only checks the first test.
+For a focused test edit, run its test file first, then introduce a temporary defect in the protected code (such as an incorrect summary or bypassed saved-file verification) to confirm the test fails for the expected reason before restoring the code. Note that mutation check in your pull request rather than keeping a meta-test.

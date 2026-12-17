@@ -19,7 +19,7 @@ The library installation includes the example and registers `alien-greenhouse` b
 
 ## Try the tools without a model
 
-Run this complete walkthrough from the repository root after installation. It needs no credentials or Docker. The seed setup is visible to you as the domain author; an evaluated agent receives only the public tool interface. The script demonstrates experimentation and transfer through direct tool calls.
+Run this walkthrough from the repository root after installation—it needs no credentials or Docker and demonstrates experimentation and cross-session transfer through direct tool calls. You can see the seed setup here as the domain author, whereas an evaluated agent only sees the public tool interface.
 
 ```python
 import sqlite3
@@ -107,19 +107,20 @@ Blooming plants: [('A1', 'Vela', 1), ('A2', 'Vela', 0), ('C1', 'Vela', 0)]
 C1 completion check: True
 ```
 
-Each clock step treats every growing plant at once. Each output line reports those plants in name order (`A1`, `A2`, `B1`). `A2` gets the right light at both stages and blooms at clock value 2. It receives no further treatments after blooming. `A1` takes one damage point at clock value 1 before blooming at clock value 3. `B1` dies at clock value 3 after its second wrong light setting. Meanwhile, `C1` and `C2` stay safely in storage. After the server restarts from SQLite, the second session plants `C1` and applies the `learned` Vela rule so it blooms without damage, leaving `C2` untouched in storage.
+Each clock step treats every growing plant at once (reported in name order: `A1`, `A2`, `B1`), while stored seeds (`C1`, `C2`) remain untouched:
 
-See the [quickstart tutorial](../../docs/tutorial.md) for the full greenhouse rules, task-design guidance, and CLI generation workflow.
+- `A2` receives the right light at both stages, blooms at clock value 2, and receives no further treatments.
+- `A1` takes one damage point at clock value 1 before blooming at clock value 3.
+- `B1` dies at clock value 3 after its second wrong light setting.
+- After restarting the server from SQLite, session 2 plants `C1` and applies the remembered `learned` Vela rule so it blooms without damage, leaving `C2` in storage.
 
-The script retains its `learned` dictionary across the server restart to illustrate agent memory. The MCP tools expose current plant state and immediate treatment feedback. Observation rows support private verification; no MCP tool retrieves past treatment history.
+Because the MCP tools expose only current plant state and immediate treatment feedback (no tool replays past observations), the script keeps its `learned` dictionary across the restart to illustrate agent memory. See the [quickstart tutorial](../../docs/tutorial.md) for the full greenhouse rules, task-design guidance, and CLI generation workflow.
 
 ### Inspect a verifier view
 
-Verifier views package reusable cross-table relationships and higher-level domain concepts as SQLite views so completion checks stay concise and consistent across tasks. Here, `GreenhouseStore.verifier_views` defines `blooming_plants` as a join of `plants` and `species`, filtered to `stage = 'bloom'`. The view exposes `plant_id`, `name`, `species_name`, and `damage`. It reads current state and includes damaged blooms, such as A1. It contains no growth history.
+Verifier views package reusable cross-table relationships as SQLite views so completion checks stay concise and consistent across tasks. Here, `GreenhouseStore.verifier_views` defines `blooming_plants` over `plants` joined to `species` where `stage = 'bloom'`, exposing `plant_id`, `name`, `species_name`, and `damage` for current blooms (including damaged ones like `A1`, without growth history).
 
-The final lines of the walkthrough show the view rows and use the read-only SQL evaluator to check C1. The `damage = 0` condition implements the request to grow C1 without damage. A bloom-only request would omit that condition. The view supplies facts; each task's completion check defines success.
-
-The view description and SQL reach verifier generation through `McpServerDefinition.verifier_schema`. The view remains private to verification; agents use the four MCP tools. See the [view definition and contract](../../docs/domains.md#reusable-facts-for-sql-checks).
+The final lines of the walkthrough inspect those rows and evaluate the `damage = 0` completion check for `C1` using the read-only SQL evaluator—a bloom-only request would simply omit `AND damage = 0`, since the view supplies facts while each check defines task success. `McpServerDefinition.verifier_schema` exposes the view to verifier generation while keeping it private from evaluated agents; see [reusable facts for SQL checks](../../docs/domains.md#reusable-facts-for-sql-checks).
 
 ## Read, test, and package
 
