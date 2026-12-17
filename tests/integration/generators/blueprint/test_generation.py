@@ -3,6 +3,8 @@
 
 """Blueprint generation and prompt tests."""
 
+import pytest
+
 from nemo_memory_datasets.generators.stages.blueprint import build_blueprint_stage
 from nemo_memory_datasets.memory_concepts import (
     MEMORY_DEPENDENCY_SOURCE_DESCRIPTIONS,
@@ -47,3 +49,53 @@ def test_blueprint_requests_receive_rendered_context(
     assert section(judge, "Sampled memory dependency source") == (
         f"{source}: {MEMORY_DEPENDENCY_SOURCE_DESCRIPTIONS[source]}"
     )
+
+
+@pytest.mark.parametrize(
+    ("source", "expected_branch", "excluded_branch"),
+    [
+        (
+            "user_provided_fact",
+            "State the user choice explicitly.",
+            "Let the agent infer the rule from feedback.",
+        ),
+        (
+            "interaction_derived_insight",
+            "Let the agent infer the rule from feedback.",
+            "State the user choice explicitly.",
+        ),
+    ],
+)
+def test_blueprint_column_renders_jinja_in_task_generation_hint(
+    make_model, notes_config, notes_row, source, expected_branch, excluded_branch
+):
+    hint = (
+        "Delay window: {{ delay_days }} days. "
+        "{% if memory_dependency_source == 'user_provided_fact' %}"
+        "State the user choice explicitly."
+        "{% elif memory_dependency_source == 'interaction_derived_insight' %}"
+        "Let the agent infer the rule from feedback."
+        "{% endif %}"
+    )
+    config = notes_config.model_copy(
+        update={
+            "domain": notes_config.domain.model_copy(
+                update={"task_generation_hint": hint}
+            )
+        }
+    )
+    row = {**notes_row, "memory_dependency_source": source}
+    stage = build_blueprint_stage(config)
+    column = stage.builder.get_column_config("blueprint")
+    model, client = make_model(
+        config.model_setup, [row["blueprint"], passing_scores(column)]
+    )
+
+    run_column(column, row, {model.model_alias: model})
+
+    writer = user_prompt(client.acompletion.call_args_list[0].args[0])
+    guidance = section(writer, "Domain task-generation guidance").split("\n\n", 1)[0]
+    assert guidance == f"Delay window: {row['delay_days']} days. {expected_branch}"
+    assert excluded_branch not in guidance
+    assert "{%" not in guidance
+    assert "{{" not in guidance

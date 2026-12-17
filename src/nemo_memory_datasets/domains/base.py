@@ -42,7 +42,9 @@ class DomainDefinition(BaseModel):
         description=(
             "Optional domain-specific guidance appended to the task-blueprint and "
             "task-generation prompts. Use it for constraints that every "
-            "generated task should follow, not for scenario-generation instructions."
+            "generated task should follow, not for scenario-generation instructions. "
+            "Supports Jinja references to sampled inputs and scenario_description. "
+            "Generated state and tasks are not available."
         ),
     )
     environment_rules: str | None = Field(
@@ -81,16 +83,26 @@ class DomainDefinition(BaseModel):
         names = [server.name for server in self.mcp_servers]
         if len(names) != len(set(names)):
             raise ValueError(f"Domain {self.name!r} has duplicate MCP server names.")
-        early = extract_keywords_from_jinja2_template(self.environment_rules or "")
-        unavailable = early & {
+        unavailable_early = {
             "tool_state",
             "blueprint",
             "dataset_task",
             "verifier",
         }
+        early = extract_keywords_from_jinja2_template(self.environment_rules or "")
+        unavailable = early & unavailable_early
         if unavailable:
             raise ValueError(
                 f"environment_rules cannot reference {sorted(unavailable)}. "
                 "Use environment_dynamics_hint for generated state."
+            )
+        early_task_hint = extract_keywords_from_jinja2_template(
+            self.task_generation_hint or ""
+        )
+        unavailable_hint = early_task_hint & unavailable_early
+        if unavailable_hint:
+            raise ValueError(
+                f"task_generation_hint cannot reference {sorted(unavailable_hint)}. "
+                "Only sampled inputs and scenario_description are available."
             )
         return self
