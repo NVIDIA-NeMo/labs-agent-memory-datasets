@@ -1,10 +1,8 @@
 # Develop the package
 
-Use this guide when changing `nemo-memory-datasets` itself. For custom domain and tool-server contracts, see [domains](domains.md). Read the [contribution requirements](../CONTRIBUTING.md) before submitting changes, and follow the [documentation style guide](style-guide.md) when adding or editing documentation.
+Use this guide when changing `nemo-memory-datasets` itself (all paths below are relative to the repository root). For custom domain and tool-server contracts, see [domains](domains.md). Read the [contribution requirements](../CONTRIBUTING.md) before submitting changes, and follow the [documentation style guide](style-guide.md) when adding or editing documentation.
 
-This strategy applies to `nemo-memory-datasets`. Paths below are relative to this repository root.
-
-Tests must show which behavior they protect. Use explicit dependencies to control external effects. Keep validation, serialization, and local artifact handling real when those operations are the subject of the test.
+Every test should make it clear which behavior it protects, using explicit dependencies to control external effects while keeping validation, serialization, and local artifact handling real whenever those operations are under test.
 
 - [Test types](#test-types)
 - [Dependency rules](#dependency-rules)
@@ -46,7 +44,7 @@ For example, a test that checks one schema constraint belongs in `unit/`, a test
 - Do not add a dependency container or an injectable parameter for every internal helper.
 - Do not patch implementation details in new unit tests. Do not replace modules in `sys.modules` to satisfy imports.
 - In boundary tests, a scoped environment change or fault injection can be useful. Restore all changed state. Record the reason for any implementation patch exception.
-- CLI integration tests may use reusable, function-scoped patch fixtures for workflow execution and publication. Keep parsing, domain/model loading, and artifact handling real when those operations are under test. Patch the command module's binding, use `autospec=True`, and restore it after each test. Environment-loader patches are limited to checking call order. This exception keeps CLI command functions independent of test configuration.
+- CLI integration tests may use reusable, function-scoped patch fixtures (patching the command module's binding with `autospec=True` and restoring afterward) for workflow execution and publication so CLI command functions stay independent of test configuration—keep parsing, domain/model loading, and artifact handling real, and limit environment-loader patches to checking call order.
 - Test doubles must accept the real arguments and return realistic results. Prefer a small explicit fake to a permissive mock tree. Check the real interface in a contract test when drift would matter.
 - Keep one integration check for production wiring after an injection refactor.
 
@@ -54,7 +52,7 @@ For example, a test that checks one schema constraint belongs in `unit/`, a test
 
 Both examples check the same behavior: publishing a summary sends its text and returns the delivery receipt. The `summaries` and `delivery` modules below are illustrative.
 
-Bad: `publish_summary` imports its dependency, so the test must replace the module's `send` binding. The test knows where that dependency is stored and mutates shared module state.
+**Bad:** `publish_summary` imports its dependency, so the test must replace the module's `send` binding, coupling the test to where that dependency lives and mutating shared module state.
 
 ```python
 # summaries.py
@@ -83,7 +81,7 @@ def test_publish_summary_sends_the_summary(monkeypatch):
     assert receipt == "receipt-123"
 ```
 
-Good: pass the same send callable explicitly. The test uses the same input and assertions without replacing a module binding. Production supplies the real client's method at the entry point.
+**Good:** pass the `send` callable explicitly so the test runs the same input and assertions without replacing a module binding, while production supplies the real client method at the entry point.
 
 ```python
 # summaries.py
@@ -120,7 +118,7 @@ Delete tests that only repeat constants, count unrelated assets, or assert that 
 
 ### Assertion example
 
-Bad: checking that the reloaded object exists does not detect lost fields.
+**Bad:** checking only that the reloaded object exists misses lost fields.
 
 ```python
 def test_round_trip(task):
@@ -129,7 +127,7 @@ def test_round_trip(task):
     assert restored
 ```
 
-Good: compare all relevant data. Use an ordered task with distinct user turns so the test can detect a serialization loss.
+**Good:** compare all relevant data using an ordered task with distinct user turns so serialization loss fails the assertion.
 
 ```python
 def test_round_trip(task):
@@ -142,40 +140,36 @@ A cleanup test should create both a file to keep and a stale file to remove, run
 
 ### Prompt tests
 
-Run the stage with a fake or autospecced external `ModelClient`. Keep Data Designer's renderer, response recipes, serialization, and validators real. Capture the requests sent to the client to check what the generator and judge receive.
+To verify that stages send complete, accurate context to models without calling a live API, run the stage with a fake or autospecced `ModelClient` while keeping Data Designer's renderer, response recipes, serialization, and validators real, then inspect the captured generator and judge requests:
 
 - Compare complete relevant context in its intended section, including supplied scenarios, blueprints, tasks, state, and rendered guidance. Build expected values from test inputs, independently of the production prompt formatter.
 - Decode structured sections and compare dictionaries or lists. Use JSON parsing for JSON and `ast.literal_eval` for Python literals. Normalize MCP tool payloads to `mcp.types.Tool` and compare the complete registered tool specifications, including argument schemas.
 - Check generator, judge, and retry requests separately when applicable. Verify that each stage receives the correct guidance and that retries receive the expected feedback.
 - Include supplied values that contain literal Jinja text, such as `{{ literal_note }}`, and check that rendering preserves those values. A blanket assertion that no Jinja markers remain would reject valid data.
-- Locate structured context with an explicit label and use the data format to find its end. Do not infer data boundaries from blank lines or appended response-format instructions. Keep extraction helpers small. Share helpers used by multiple modules in `tests/prompt_helpers.py`; keep stage-specific helpers local.
+- Locate structured context by explicit label and parse its data format to find the end rather than inferring boundaries from blank lines or appended response-format instructions; keep extraction helpers small (shared ones in `tests/prompt_helpers.py`, stage-specific ones local).
 
-Do not freeze prompt prose unless the exact text is a contract. A heading or short schema fragment alone does not prove that the complete context reaches the model. Keep workflow assembly tests focused on stage configuration, column dependencies, models, and filters.
-
-Use [semantic evaluations](#semantic-evaluations) to assess whether models follow the instructions and produce good output.
+Avoid freezing incidental prompt prose unless the exact text is a contract, and assert on the complete rendered context rather than a single heading or short schema fragment. Keep workflow assembly tests focused on stage configuration, column dependencies, models, and filters, and use [semantic evaluations](#semantic-evaluations) to assess output quality.
 
 ## Run tests
 
 Use Python 3.12 or 3.13. From the repository root, install the locked dependencies and run this library's offline tests:
 
-```sh
+```bash
 uv sync --frozen --group dev
 uv run --no-sync pytest tests/unit tests/integration
 ```
 
 Pass either directory for a focused run. To avoid coverage output during diagnosis, use `uv run --no-sync pytest --no-cov <path>`.
 
-Run Docker qualification explicitly from the repository root after configuring Docker and building the library wheel. The wheel includes the bundled tutorial domain and SQL evaluator.
+To run Docker qualification tests (which are skipped when `NEMO_QUALIFICATION_WHEEL` is unset), build the library wheel (which bundles the tutorial domain and SQL evaluator) and point `NEMO_QUALIFICATION_WHEEL` at the built wheel path, replacing `<version>` with the built wheel version:
 
-`NEMO_QUALIFICATION_WHEEL` supplies the wheel path and enables Docker trials. If the variable is unset, pytest skips the Docker test. Set the variable to the wheel file produced by the build command:
-
-```sh
+```bash
 uv build --wheel --out-dir dist
-NEMO_QUALIFICATION_WHEEL=/absolute/path/to/nemo_memory_datasets.whl \
+NEMO_QUALIFICATION_WHEEL="$PWD/dist/nemo_memory_datasets-<version>-py3-none-any.whl" \
 uv run --no-sync pytest tests/e2e
 ```
 
-Model-backed evaluations require an explicit run with their dependencies configured. Generated Harbor task verifiers run through Harbor. Neither belongs in the default offline suite.
+Model-backed evaluations and generated Harbor task verifiers run explicitly outside the default offline suite.
 
 ## Review and enforcement
 
@@ -192,7 +186,7 @@ Semgrep rules in `.semgrep/rules/` enforce repository conventions in both pre-co
 
 Existing integration boundary exceptions use `# nosemgrep: test-implementation-patch` directly above the affected call with a comment explaining why; any new suppression needs a clear reason and review, and should be removed once the patch is gone. Don't suppress violations in unit tests—pass settings and collaborators explicitly instead. Scoped environment changes are allowed in integration tests.
 
-Because Semgrep catches common pytest, `unittest.mock`, and `pytest-mock` patch forms statically rather than proving a test has no side effects, still review renamed helpers, direct global assignments, and pytest collection changes carefully. Inline suppressions are reviewed in place with no separate exception registry.
+Because Semgrep only catches common pytest, `unittest.mock`, and `pytest-mock` patch forms statically, still review renamed helpers, direct global assignments, and pytest collection changes carefully. Inline suppressions are reviewed in place with no separate exception registry.
 
 For high-risk behavior, run a targeted mutation check—for example, temporarily drop serialized checks and verify the round-trip test fails—and note the check in your pull request rather than keeping a meta-test.
 

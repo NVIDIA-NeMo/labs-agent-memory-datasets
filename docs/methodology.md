@@ -1,6 +1,6 @@
 # Design meaningful memory tasks
 
-A good memory task gives the agent something worth remembering: facts, preferences, or observations from earlier sessions that help it produce a better answer or avoid substantial work later. Some dependencies involve reusing a single fact; others require combining information gathered across sessions. This guide explains how to design the tools, state, and tasks that support these dependencies, and how to spot weak candidates during review.
+A good memory task gives the agent something worth remembering: facts, preferences, or observations from earlier sessions that help it produce a better answer or avoid real work later. Some dependencies involve reusing a single fact, while others require combining information gathered across sessions. This guide explains how to design the tools, state, and tasks that support these dependencies, and how to spot weak candidates during review.
 
 Use [domain authoring](domains.md) to build an environment, [generation](generation.md) to produce candidates, and [evaluation](evaluation.md#measure-the-benefit-of-earlier-experience) to compare agent setups. The [quickstart tutorial](tutorial.md) walks through these ideas on a small example domain.
 
@@ -13,9 +13,9 @@ Keep responsibilities clear across four components:
 - **Agents** are the complete systems under evaluation, including their harness, models, and memory components (even when memory is exposed as tools).
 - **Experiments** select agent configurations and context settings (fresh context, retrieved memory, summary, or full history) on matched tasks; see [conversation, state, and memory](evaluation.md#conversation-state-and-memory) and [measure the benefit of earlier experience](evaluation.md#measure-the-benefit-of-earlier-experience).
 
-Each step should feel like a distinct new invocation: handling a new ticket, responding to a later request, or performing a scheduled run. Never split a continuous task into steps just to create session boundaries.
+Each step should feel like a new request or session—handling a new ticket, responding to a later message, or running a scheduled job. Never split a continuous task into steps just to create session boundaries.
 
-Tool state carries forward across steps. Each step receives a single predetermined user request with no interactive follow-up. Make sure the agent can obtain the information needed to satisfy the checks from the request, earlier sessions, or available tools. Don't penalize reasonable choices on underspecified details such as freeform text.
+Tool state carries forward across steps, while each step receives a single predetermined user request with no interactive follow-up. Make sure the agent can get everything it needs to satisfy the checks from the request, earlier sessions, or available tools, and don't penalize reasonable choices on underspecified details such as freeform text.
 
 ## What makes a real memory dependency
 
@@ -45,9 +45,9 @@ To ensure a domain and its tasks test memory in diverse, realistic ways, design 
 
 | Axis | Options | What to check |
 | --- | --- | --- |
-| **Intended benefit** | **Correctness** (better outcome) or **efficiency** (comparable outcome with less agent effort) | Does memory change the right answer, skip substantive work, or both? Treat **domain resource constraints**—such as budgets, deadlines, or costs of mistakes—as correctness rather than agent efficiency. |
+| **Intended benefit** | **Correctness** (better answer) or **efficiency** (same quality with less agent work) | Does memory change the right answer, skip real work, or both? Treat **domain resource constraints**—such as budgets, deadlines, or costs of mistakes—as correctness rather than agent efficiency. |
 | **Later recoverability** | **Unrecoverable** (absent from current environment), **recoverable** (obtainable only via nontrivial work or indirect paths), or **trivially readable** (anti-pattern) | What does the easiest routine tool call or record reveal in later sessions? |
-| **Evidence basis** | **Single-observation** or **multi-observation** | Does one observation establish the rule, or does a conclusion require accumulating multiple observations? |
+| **Evidence basis** | **Single-observation** or **multi-observation** | Does one observation prove the rule, or does the agent need several observations to infer it? |
 
 A dependency's [`memory_dependency_source`](generation.md#memory-dependency-sources) describes how the agent first learns the information. Later recoverability depends on what remains accessible after earlier steps have run. For example, a `user_provided_fact` disappears with the prior chat history, but becomes trivially recoverable if an earlier action saves it in a ticket field that the later step routinely reads.
 
@@ -66,14 +66,14 @@ Design correctness dependencies so agents without memory fail with high probabil
 
 Even in a deterministic environment with no randomness, observations differ in whether a single event proves a rule:
 
-- **Single-observation evidence:** One observation conclusively establishes a fact or rule (for example, an API deprecation warning or an authoritative policy document). Evaluate behavior once the agent has seen that evidence.
+- **Single-observation evidence:** One observation proves a fact or rule on its own (for example, an API deprecation warning or an authoritative policy document). Evaluate behavior once the agent has seen that evidence.
 - **Multi-observation evidence:** A conclusion is only justified after accumulating multiple observations (for example, inferring that a vendor is routinely delayed or that a pattern holds consistently across cases). Provide enough evidence across the task to support the intended inference. Evaluate every opportunity to apply the inference, rather than only one designated step, so agents that infer the rule sooner receive credit.
 
 ## Designing domains
 
 Domain mechanics constrain the memory tests a task can express. A well-designed domain should support constructing tasks with five capabilities:
 
-1. **Consequential knowledge:** The environment contains information that changes what an agent should do or how it should do it.
+1. **Actionable knowledge:** The environment contains information that changes what an agent should do or how it should do it.
 2. **Learning through work:** Agents encounter that information, or evidence to derive it, while accomplishing meaningful goals.
 3. **Reuse across steps:** Knowledge gained in earlier work remains applicable to later related work, including new records or inputs.
 4. **State evolution and information access:** Tools and state define how the environment changes in response to actions, and what information an agent can access at each point.
