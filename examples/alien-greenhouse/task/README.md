@@ -33,7 +33,7 @@ The initial database, tests, and reference solutions contain private answers. Ha
 
 SQL checks inspect treatment observations and plant state. They check controlled comparisons, stored plants, and damage-free targets. Response checks grade the agent's reported evidence and conclusions. Memory probes describe the knowledge to retain; they are diagnostic.
 
-After treatment each chamber resets to dim. Agents can skip setting the light when the chamber already has the intended setting. Session-two Pavoa checks require new treatment observations after that session's start; earlier experiments do not satisfy the comparison requirements.
+After treatment each chamber resets to off. Agents must set every growing plant to dim or bright before advancing time; if any is still off, the step fails without changing state. Session-two Pavoa checks require new treatment observations after that session's start; earlier experiments do not satisfy the comparison requirements.
 
 The reference solution is one valid plan. The checks also accept fewer experimental plants and staggered planting when those plans satisfy the instructions. A successful reference replay does not prove that every valid plan passes or that an agent needs memory to succeed.
 

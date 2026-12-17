@@ -89,7 +89,7 @@ Each clock step follows simple rules that the public tool descriptions explain u
 
 - The right light advances a `seed` to a `sprout`, or a `sprout` to a `bloom`, keeping any existing damage as-is.
 - The wrong light adds one permanent damage point, and a second damage point kills the plant.
-- `advance_time()` reports the light applied to each treated plant, then resets that plant's chamber to `dim` for the next step.
+- Chambers start `off`. Every seed and sprout must be set to `dim` or `bright` before `advance_time()` runs, or the step fails with no changes. Each completed step reports the light applied to every treated plant and resets its chamber to `off`.
 - Stored seeds, blooming plants, and dead plants are unaffected when time advances.
 
 Behind the scenes, each species has an independent light preference (`dim` or `bright`) for seeds and for sprouts. Those rules stay fixed for the whole episode, and the agent only learns them by running experiments and reading the results. Because all planted specimens share one global clock, advancing time treats every active plant at once, so you keep future target seeds in storage until you're ready to grow them.
