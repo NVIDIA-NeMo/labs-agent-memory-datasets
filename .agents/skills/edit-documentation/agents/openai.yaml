@@ -1,0 +1,4 @@
+interface:
+  display_name: "Edit Documentation"
+  short_description: "Write, revise, and audit repo docs with consistent voice"
+  default_prompt: "Use $edit-documentation to write, revise, or audit Markdown documentation in this repository following docs/style-guide.md and Fern formatting conventions."

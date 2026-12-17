@@ -1,6 +1,6 @@
 # Develop the package
 
-Use this guide when changing `nemo-memory-datasets` itself. For custom domain and tool-server contracts, see [domains](domains.md). Read the [contribution requirements](../CONTRIBUTING.md) before submitting changes.
+Use this guide when changing `nemo-memory-datasets` itself. For custom domain and tool-server contracts, see [domains](domains.md). Read the [contribution requirements](../CONTRIBUTING.md) before submitting changes, and follow the [documentation style guide](style-guide.md) when adding or editing documentation.
 
 This strategy applies to `nemo-memory-datasets`. Paths below are relative to this repository root.
 

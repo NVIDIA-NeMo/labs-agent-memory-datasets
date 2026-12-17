@@ -8,14 +8,14 @@ This repository is a standalone `uv` project for `nemo-memory-datasets`, a Pytho
 - `tests/`: unit tests, contract tests, and fixtures.
 - `applications/dataset-viewer/`: dataset viewer; see its README and TESTING.md. To start it, run `uv sync --frozen` from the repository root, then run `npm ci` and `npm run dev -- --port 5200 --strictPort` from the application directory. Open `http://127.0.0.1:5200/` and keep the server running while using the viewer.
 - `scripts/`: development and inspection utilities.
-- `.agents/skills/`: reusable agent skills for domain authoring, Data Designer, generation, qualification, conversion, and matched generation experiments. Read the relevant `SKILL.md` before using its workflow.
+- `.agents/skills/`: reusable agent skills for domain authoring, Data Designer, generation, qualification, conversion, matched generation experiments, and documentation editing. Read the relevant `SKILL.md` before using its workflow.
 - `README.md` and `docs/`: usage and authoring documentation.
 - `fern/`: Fern documentation site configuration that publishes `docs/`; read `fern/README.md` before previewing, checking, or changing the site, its navigation (`docs/index.yml`), or the docs workflows.
 
 ## Working Style
 
 - Keep changes focused and preserve unrelated work. Prefer the smallest implementation that proves the intended behavior.
-- Keep prose paragraphs on one source line in Markdown files and prompt strings. Preserve line breaks that define paragraphs, lists, tables, code blocks, or required output structure.
+- Follow [the documentation style guide](docs/style-guide.md) when writing or editing documentation. Keep prose paragraphs on one source line in Markdown files and prompt strings. Preserve line breaks that define paragraphs, lists, tables, code blocks, or required output structure.
 - Aim for fewer than 1,200 added lines per pull request. Treat 2,000+ added lines as a signal to split independently mergeable work.
 - Do not retain tests whose only purpose is asserting that removed fields or behavior remain deleted; use those checks temporarily while making a change.
 - Verify changes with concrete evidence and report what was run.
