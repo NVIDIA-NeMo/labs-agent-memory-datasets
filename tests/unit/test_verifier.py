@@ -3,6 +3,8 @@
 
 """Verifier unit tests using fake tool schemas and state, with no runnable domain."""
 
+from jinja2 import StrictUndefined
+from jinja2.sandbox import ImmutableSandboxedEnvironment
 import numpy as np
 import pytest
 from pydantic import ValidationError
@@ -120,8 +122,13 @@ def test_prompt_serializes_complete_numpy_backed_state():
         "Generate a fake oracle.",
         {"Tool state": {"fake_server": {"items": fake_items}}},
     )
+    rendered = (
+        ImmutableSandboxedEnvironment(undefined=StrictUndefined)
+        .from_string(prompt)
+        .render()
+    )
 
-    assert json_after(prompt, "## Tool state\n\n") == {
+    assert json_after(rendered, "## Tool state\n\n") == {
         "fake_server": {"items": fake_items.tolist()}
     }
 

@@ -182,3 +182,24 @@ def test_scenario_requests_receive_rendered_context(
 
     tools = json_after(judge, "## MCP tool definitions and semantics\n\n")
     assert_notes_tools(tools)
+
+
+def test_scenario_preserves_raw_blocks_in_environment_rules(
+    make_model, stage_model_setup
+):
+    rules = "The tool prints {% raw %}{{ record_id }}{% endraw %}."
+    domain = DomainDefinition(
+        name="support",
+        input_columns=(),
+        scenario_prompt="Build a scenario for {{ title }}.",
+        environment_rules=rules,
+    )
+    writer, judge, _ = _scenario_prompts(
+        make_model, stage_model_setup, domain, title="Login audit"
+    )
+
+    assert section(writer, "Domain scenario guidance") == (
+        "Build a scenario for Login audit."
+    )
+    assert rules in section(writer, "Private runtime rules")
+    assert rules in section(judge, "Private runtime rules")

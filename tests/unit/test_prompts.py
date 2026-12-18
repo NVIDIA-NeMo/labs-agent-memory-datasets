@@ -47,8 +47,9 @@ def test_format_memory_dependency_source_description_lookup() -> None:
 
 
 def test_private_guidance_prompt_keeps_environment_rules_literal() -> None:
+    rules = "Static rules with literal {{ not_a_column }} and {% raw %}{{ raw_token }}{% endraw %}."
     prompt = private_guidance_prompt(
-        "Static rules with literal {{ not_a_column }}.",
+        rules,
         "Dynamic value: {{ state_value }}.",
     )
     rendered = (
@@ -57,5 +58,5 @@ def test_private_guidance_prompt_keeps_environment_rules_literal() -> None:
         .render(state_value="observed")
     )
 
-    assert "Static rules with literal {{ not_a_column }}." in rendered
+    assert rules in rendered
     assert "Dynamic value: observed." in rendered

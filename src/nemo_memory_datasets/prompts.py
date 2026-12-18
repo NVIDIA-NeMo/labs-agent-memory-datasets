@@ -4,6 +4,7 @@
 """Shared prompt formatting helpers."""
 
 from collections.abc import Sequence
+import json
 from typing import Any, Literal, overload
 
 from data_designer.config.utils.io_helpers import serialize_data
@@ -35,7 +36,7 @@ def format_prompt_section(title: str, body: str) -> str:
 
 def format_prompt_literal(body: str) -> str:
     """Protect static prompt context from Jinja interpretation."""
-    return f"{{% raw %}}\n{body}\n{{% endraw %}}"
+    return f"{{{{ {json.dumps(body, ensure_ascii=False)} }}}}"
 
 
 def template_inputs(*templates: str | None) -> list[str]:
