@@ -2,14 +2,6 @@
 
 Write documentation for `nemo-memory-datasets` the way an engineer explains a tool to a teammate: direct, concrete, and focused on what the reader is trying to do. Use this guide alongside [package development](development.md) and the [Fern site README](../fern/README.md) whenever you add or edit documentation.
 
-- [Voice and tone](#voice-and-tone)
-- [Caveats, disclaimers, and repetition](#caveats-disclaimers-and-repetition)
-- [Structure and scannability](#structure-and-scannability)
-- [Code, examples, and quickstarts](#code-examples-and-quickstarts)
-- [Open-source durability and repository hygiene](#open-source-durability-and-repository-hygiene)
-- [Markdown and Fern formatting](#markdown-and-fern-formatting)
-- [Pre-PR review checklist](#pre-pr-review-checklist)
-
 ## Voice and tone
 
 - **Use plain developer language in second person (`you`).** Prefer concrete verbs (`remember`, `reuse`, `check`, `compare`, `leak`, `skip`, `replay`) over academic or compliance phrasing (`establish`, `consequential dependency`, `substantive work`, `recognizable new invocation`, `defensible opportunity`, `account for other persistence channels`).
@@ -38,7 +30,7 @@ Write documentation for `nemo-memory-datasets` the way an engineer explains a to
   - *Avoid:* "Qualification runs each candidate in an isolated Harbor environment. Steps run in order and retain state. Every outcome check must be false at step start and true at step end. Invariant checks must pass at both points. All ordinary response checks must also pass. Memory probes do not affect qualification."
   - *Prefer:* "Qualification replays each candidate's reference solution step by step in an isolated Harbor container, keeping tool state across steps. A candidate passes if every step satisfies all of its generated checks:" followed by concise bullets for **Outcome checks**, **Invariant checks**, and **Response checks**.
 - **Use sub-bullets for paired contrasts.** When comparing *Weak* vs. *Strong* examples (or similar pairs), nest them as sub-bullets under a bold topic line instead of packing both into one long bullet.
-- **Prefer concrete examples over stacked abstract matrices.** Use tables for scannable references (like flag-to-goal mappings or schema boundaries), not for stacking multiple conceptual frameworks back to back. Two or three concrete examples teach design principles faster than four abstract tables.
+- **Don't overuse tables.** Use tables for scannable references (like flag-to-goal mappings or schema boundaries), not for stacking multiple conceptual frameworks back to back. Two or three concrete examples teach design principles faster than four abstract tables.
 - **Use callouts for secondary best practices.** If technical tips (such as SQLite session and transaction hygiene) are useful but break the flow of a contract section, condense them into a short callout—or cut them.
 - **Keep every paragraph on-topic for its heading.** If a test command or checklist belongs under verification rather than visibility, move it there.
 - **Introduce concepts before referencing them.** Define the domain contract and clarify which Pydantic or SQLModel models are involved before explaining how schemas map across authoring, backend, and agent boundaries.
@@ -48,7 +40,7 @@ Write documentation for `nemo-memory-datasets` the way an engineer explains a to
 
 - **Keep quickstarts unobstructed.** Don't interrupt a first-run walkthrough with a multi-point methodology audit; link to the methodology guide instead.
 - **Use idiomatic, copy-paste-ready shell snippets.** Show `export MODEL_API_KEY=...` (with a brief reminder not to commit keys) instead of multi-line interactive `read -rp` or `read -rsp` prompts. Keep CLI invocations consistent (`uv run --frozen ...`).
-- **Use realistic, high-signal examples.** When illustrating core concepts in `README.md` or the methodology guide, pick realistic scenarios (like a chat-only release exception or cross-system incident triage) rather than trivial toy cases.
+- **Reference existing examples.** When illustrating core concepts in `README.md` or the methodology guide, draw on existing examples in the bundled [example domain](../examples/alien-greenhouse/README.md) instead of creating abstract new examples of code.
 - **Use focused snippets for targeted integration points.** If you are showing one specific pattern (like omitting seed-backed fields from `input_columns`), show a short, intentionally incomplete snippet focused on that pattern rather than a hacky end-to-end workaround (such as `PYTHONPATH=.` plus `model_copy` patching a bundled domain).
 - **Avoid throw-away inspection scripts.** Don't fill guides with ad-hoc `json` or `pandas` inspection snippets. Explain which output files and fields to check, or point readers to the dataset viewer when that workflow applies.
 - **Don't over-document standard Python mechanics.** Skip obvious explanations such as noting that an `if __name__ == "__main__":` guard makes a file runnable with `python -m`.
@@ -65,13 +57,3 @@ Write documentation for `nemo-memory-datasets` the way an engineer explains a to
 - **Keep each prose paragraph and list item on one source line.** Do not hard-wrap paragraphs or bullets mid-sentence. Preserve line breaks only where they define paragraphs, lists, tables, or code blocks.
 - **Use relative links.** Link between docs pages with relative `.md` paths (for example, `[methodology](methodology.md)`) and to repository files outside `docs/` with relative paths (for example, `../CONTRIBUTING.md`). CI rewrites non-`docs/` links for Fern automatically.
 - **Follow Fern publishing requirements.** Register any new published page in `docs/index.yml`, keep angle-bracket placeholders like `<version>` inside backticks so MDX parses cleanly, and use Fern components such as `<Note>` instead of GitHub alert syntax, which does not render on the site. See the [Fern site README](../fern/README.md) for preview and validation commands.
-
-## Pre-PR review checklist
-
-Before requesting review on a documentation pull request, check that:
-
-1. Opening paragraphs explain what the reader gets or why a mechanism exists, without defensive disclaimers.
-2. No paragraph is a wall of identical-length staccato sentences; multi-part rules use bullets or compact tables.
-3. Every caveat appears once in its canonical guide and is linked elsewhere only when needed.
-4. Examples use `<version>` placeholders (no hardcoded dev versions), clean `export` commands, and no throw-away Python scripts or internal migration notes.
-5. Every section matches its heading, prose paragraphs and bullets stay on single source lines, and new pages or links pass `fern check` and `fern docs md check`.
