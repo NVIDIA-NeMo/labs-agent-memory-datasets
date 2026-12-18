@@ -5,10 +5,13 @@
 
 import { expect, it } from "vitest";
 import {
+  attemptRows,
+  durationSummary,
   finalDataset,
   contentStatus,
   inspectRows,
   jsonValues,
+  qualityGateMetrics,
   readParquet,
   outcomeSources,
   percent,
@@ -216,4 +219,64 @@ it("keeps unassessed output neutral and uses rejection criteria and validation e
   expect(contentStatus(rejected, "scenario_description")).toBe("Accepted");
   const invalid = inspectRows([{ blueprint: {}, task_blueprint_validation: { is_valid: false } }])[0];
   expect(contentStatus(invalid, "blueprint")).toBe("Rejected");
+});
+
+it("parses quality_metrics gates, overall durations, and attempt_metrics without recorded_count", () => {
+  const metadata = {
+    "metrics.json": {
+      duration_metrics: {
+        overall: { active_sec: 12.5, reused_sec: 4.0, total_sec: 16.5 },
+        stages: [{ stage: "scenario-generation", duration_sec: 5.0, execution: "active" }],
+      },
+      quality_metrics: {
+        gates: [
+          {
+            gate: "scenario-generation",
+            accepted_count: 8,
+            rejected_count: 2,
+            evaluated_count: 10,
+            criteria: [
+              {
+                criterion: "broad_user_goal",
+                passed_count: 8,
+                failed_count: 2,
+                invalid_count: 0,
+                evaluated_count: 10,
+                average_score: 0.8,
+              },
+            ],
+          },
+        ],
+      },
+      attempt_metrics: {
+        columns: [
+          {
+            stage: "scenario-generation",
+            column: "scenario_description",
+            row_count: 10,
+            total_attempts: 14,
+            average_attempts: 1.4,
+          },
+        ],
+      },
+    },
+  };
+
+  expect(durationSummary(metadata)).toEqual({ active_sec: 12.5, reused_sec: 4.0, total_sec: 16.5 });
+  const gates = qualityGateMetrics(metadata);
+  expect(gates).toHaveLength(1);
+  expect(gates[0].criteria[0]).toMatchObject({
+    criterion: "broad_user_goal",
+    passed_count: 8,
+    failed_count: 2,
+    average_score: 0.8,
+  });
+  const attempts = attemptRows(metadata, []);
+  expect(attempts.fromMetrics).toBe(true);
+  expect(attempts.rows[0]).toMatchObject({
+    column: "scenario_description",
+    row_count: 10,
+    recorded_count: 10,
+    average_attempts: 1.4,
+  });
 });

@@ -14,7 +14,10 @@ const metadataNames = new Set([
   "workflow-metadata.json",
   "metadata.json",
   "summary.json",
+  "qualification-run.json",
 ]);
+const isCandidateReport = (relPath: string) =>
+  /^evidence\/candidate-[^/]+\/report\.json$/i.test(relPath.replaceAll(path.sep, "/"));
 const rowFile = (name: string) => /\.parquet$/i.test(name) || name === "output.json";
 const inside = (root: string, file: string) => {
   const rel = path.relative(root, file);
@@ -70,13 +73,20 @@ export class GenerationFiles {
           a.name.localeCompare(b.name),
         )) {
           const file = path.join(dir, entry.name);
-          if (entry.isDirectory() && /^(dataset|stage-.*|parquet-files|filter|snapshots)$/.test(entry.name))
+          if (
+            entry.isDirectory() &&
+            /^(dataset|stage-.*|parquet-files|filter|snapshots|evidence|candidate-.*)$/.test(entry.name)
+          )
             await walk(file, depth - 1);
-          else if (entry.isFile() && (rowFile(entry.name) || metadataNames.has(entry.name))) {
-            generation.artifacts.push({
-              path: path.relative(root, file),
-              kind: metadataNames.has(entry.name) ? "metadata" : "rows",
-            });
+          else if (entry.isFile()) {
+            const rel = path.relative(root, file);
+            const isMeta = metadataNames.has(entry.name) || isCandidateReport(rel);
+            if (isMeta || rowFile(entry.name)) {
+              generation.artifacts.push({
+                path: rel,
+                kind: isMeta ? "metadata" : "rows",
+              });
+            }
           }
         }
       };

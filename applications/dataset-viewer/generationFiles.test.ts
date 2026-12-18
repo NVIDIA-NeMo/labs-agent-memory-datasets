@@ -90,3 +90,30 @@ it("keeps stage outputs out of the final editor and rejects ambiguous published 
   await fs.writeFile(path.join(root, "dataset/a.parquet"), Buffer.from("invalid"));
   await expect(files.open(root)).rejects.toThrow("both JSON and Parquet");
 });
+it("treats standalone report.json as a dataset file while discovering evidence candidate reports as metadata", async () => {
+  const { root, files } = await setup();
+  const rows = demo();
+  const standalone = path.join(root, "report.json");
+  await fs.writeFile(standalone, JSON.stringify(rows));
+  const openedStandalone = await files.open(standalone, true);
+  expect(openedStandalone.data).toEqual(rows);
+  expect(openedStandalone.generation.artifacts).toEqual([{ path: "report.json", kind: "rows" }]);
+
+  const run = path.join(root, "run");
+  await fs.mkdir(path.join(run, "evidence/candidate-abc"), { recursive: true });
+  await fs.mkdir(path.join(run, "dataset"), { recursive: true });
+  await fs.writeFile(path.join(run, "dataset/output.json"), JSON.stringify(rows));
+  await fs.writeFile(
+    path.join(run, "evidence/candidate-abc/report.json"),
+    JSON.stringify({ status: "accepted", steps: [] }),
+  );
+  const openedRun = await files.open(run);
+  expect(openedRun.data).toEqual(rows);
+  expect(
+    openedRun.generation.artifacts.find((a) => a.path === "evidence/candidate-abc/report.json"),
+  ).toEqual({ path: "evidence/candidate-abc/report.json", kind: "metadata" });
+  expect(await files.artifact(openedRun.generation.id!, "evidence/candidate-abc/report.json")).toEqual({
+    kind: "metadata",
+    data: { status: "accepted", steps: [] },
+  });
+});
