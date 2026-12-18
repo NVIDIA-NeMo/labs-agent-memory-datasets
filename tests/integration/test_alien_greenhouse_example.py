@@ -72,7 +72,9 @@ def test_finalization_preserves_identity_when_refs_and_order_change(generated):
     second = GreenhouseSeed.from_generated(generated)
     assert {p.name: p for p in first.plants} == {p.name: p for p in second.plants}
     assert {s.name: s for s in first.species} == {s.name: s for s in second.species}
-    assert all(p.stage == "stored" and p.damage == 0 for p in first.plants)
+    assert all(
+        p.stage == "stored" and p.light == "off" and p.damage == 0 for p in first.plants
+    )
     assert first.clock[0].tick == 0
     assert first.observations == []
 

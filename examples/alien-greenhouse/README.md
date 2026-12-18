@@ -52,7 +52,7 @@ with TemporaryDirectory() as directory:
     server = GreenhouseServer.from_state_file(path)
     ids = {plant["name"]: UUID(plant["id"]) for plant in server.list_plants()["plants"]}
 
-    # Session 1: plant experimental seeds and set all treatments before each clock step.
+    # Session 1: plant experimental seeds and set the lights each morning.
     for name in ["A1", "A2", "B1"]:
         server.plant_seed(ids[name])
     observations = []
@@ -65,7 +65,7 @@ with TemporaryDirectory() as directory:
             server.set_light(ids[name], light)
         result = server.advance_time()
         observations.extend(result["observations"])
-        print("Clock", result["tick"], [(o["after_stage"], o["after_damage"]) for o in result["observations"]])
+        print("Day", result["tick"], [(o["after_stage"], o["after_damage"]) for o in result["observations"]])
 
     # Infer successful growth treatments from the observed tool responses.
     learned = {}
@@ -75,7 +75,7 @@ with TemporaryDirectory() as directory:
                 learned[observation["before_stage"]] = observation["light"]
     print("Remembered Vela rule:", learned)
 
-    # Session 2: apply the remembered rule to a fresh plant after a restart.
+    # Session 2: open the same database with a new server and apply the remembered rule.
     server = GreenhouseServer.from_state_file(path)
     server.plant_seed(ids["C1"])
     for stage in ["seed", "sprout"]:
@@ -98,23 +98,22 @@ with TemporaryDirectory() as directory:
 Save the block as a temporary Python file and run it with `uv run --frozen python <file>`, or paste it into `uv run --frozen python`. Expected output:
 
 ```text
-Clock 1 [('seed', 1), ('sprout', 0), ('seed', 1)]
-Clock 2 [('sprout', 1), ('bloom', 0), ('sprout', 1)]
-Clock 3 [('bloom', 1), ('dead', 2)]
+Day 1 [('seed', 1), ('sprout', 0), ('seed', 1)]
+Day 2 [('sprout', 1), ('bloom', 0), ('sprout', 1)]
+Day 3 [('bloom', 1), ('dead', 2)]
 Remembered Vela rule: {'seed': 'dim', 'sprout': 'bright'}
 Later targets: [('C1', 'bloom', 0), ('C2', 'stored', 0)]
 Blooming plants: [('A1', 'Vela', 1), ('A2', 'Vela', 0), ('C1', 'Vela', 0)]
 C1 completion check: True
 ```
 
-Each clock step treats every growing plant at once (reported in name order: `A1`, `A2`, `B1`), while stored seeds (`C1`, `C2`) remain untouched:
+Each line shows the plants treated that day in name order. On day 2, `A2` blooms, so only `A1` and `B1` need light the next morning. On day 3, `A1` blooms with one damage point and `B1` dies after its second wrong treatment.
 
-- `A2` receives the right light at both stages, blooms at clock value 2, and receives no further treatments.
-- `A1` takes one damage point at clock value 1 before blooming at clock value 3.
-- `B1` dies at clock value 3 after its second wrong light setting.
-- After restarting the server from SQLite, session 2 plants `C1` and applies the remembered `learned` Vela rule so it blooms without damage, leaving `C2` in storage.
+Both `C1` and `C2` stay in storage during the trials. For the second session, the script creates a new `GreenhouseServer` using the same SQLite database. It uses the Vela rule in `learned` to grow `C1` without damage and leaves `C2` in storage.
 
-Because the MCP tools expose only current plant state and immediate treatment feedback (no tool replays past observations), the script keeps its `learned` dictionary across the restart to illustrate agent memory. See the [quickstart tutorial](../../docs/tutorial.md) for the full greenhouse rules, task-design guidance, and CLI generation workflow.
+See the [quickstart tutorial](../../docs/tutorial.md) for the full greenhouse rules, task-design guidance, and CLI generation workflow.
+
+The script retains its `learned` dictionary across the server restart to illustrate agent memory. The MCP tools expose current plant state and immediate treatment feedback. Observation rows support private verification; no MCP tool retrieves past treatment history.
 
 ### Inspect a verifier view
 
