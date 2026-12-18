@@ -167,13 +167,15 @@ export function extractJudgeSummaries(entry: InspectedRow): StageJudgeSummary[] 
               ? 1
               : 0
             : null;
-      const rejIdx = rawRejections.findIndex(
-        (r, i) =>
-          !matchedRejections.has(i) &&
-          (String(r.name ?? "") === name ||
-            String(r.column ?? "") === `${column}.${name}.score` ||
-            String(r.column ?? "") === `${column}.${name}`),
-      );
+      const stageCol = entry.stage ? judgeColumnForGate(entry.stage) : null;
+      const rejIdx = rawRejections.findIndex((r, i) => {
+        if (matchedRejections.has(i)) return false;
+        const rejCol = typeof r.column === "string" ? r.column.trim() : "";
+        if (rejCol) {
+          return rejCol === `${column}.${name}.score` || rejCol === `${column}.${name}`;
+        }
+        return String(r.name ?? "") === name && (!stageCol || stageCol === column);
+      });
       const rej = rejIdx >= 0 ? rawRejections[rejIdx] : null;
       if (rejIdx >= 0) matchedRejections.add(rejIdx);
 

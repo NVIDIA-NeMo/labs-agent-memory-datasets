@@ -174,3 +174,40 @@ it("keeps gate-qualified criteria separate when two gates share a criterion name
   // Bare-name lookup preserves failures rather than overwriting with whichever gate came last.
   expect(map.get("dependency_source_alignment")).toBe(false);
 });
+
+it("does not attribute a blueprint rejection criterion to an earlier passing scenario judge", () => {
+  const [entry] = inspectRows([
+    {
+      input_id: "shared-rej-1",
+      scenario_semantic_quality: {
+        dependency_source_alignment: { score: 1, reasoning: "Scenario passed." },
+      },
+      task_blueprint_semantic_quality: {
+        dependency_source_alignment: { score: 0, reasoning: "Blueprint failed." },
+      },
+      candidate_rejection_stage: "blueprint-quality-gate",
+      candidate_rejection_criteria: JSON.stringify([
+        {
+          name: "dependency_source_alignment",
+          column: "task_blueprint_semantic_quality.dependency_source_alignment.score",
+          score: 0,
+          min_score: 1,
+          explanation: "Blueprint alignment failed.",
+        },
+      ]),
+    },
+  ]);
+
+  const summaries = extractJudgeSummaries(entry);
+  const scenario = summaries.find((s) => s.column === "scenario_semantic_quality")!;
+  const blueprint = summaries.find((s) => s.column === "task_blueprint_semantic_quality")!;
+  expect(scenario.status).toBe("passed");
+  expect(scenario.criteria[0].passed).toBe(true);
+  expect(blueprint.status).toBe("failed");
+  expect(blueprint.criteria[0].passed).toBe(false);
+  expect(blueprint.criteria[0].minScore).toBe(1);
+
+  const map = rowJudgeCriteriaMap(entry);
+  expect(map.get("scenario_semantic_quality.dependency_source_alignment")).toBe(true);
+  expect(map.get("task_blueprint_semantic_quality.dependency_source_alignment")).toBe(false);
+});
