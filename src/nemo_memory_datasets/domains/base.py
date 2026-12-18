@@ -50,9 +50,10 @@ class DomainDefinition(BaseModel):
     environment_rules: str | None = Field(
         default=None,
         description=(
-            "Private runtime rules for construction and review. Supports Jinja "
-            "references to sampled inputs and scenario_description. "
-            "Generated state is not available."
+            "Static private description of how the simulated environment operates "
+            "for generation and review across all stages, starting from scenario "
+            "generation. Does not support Jinja templating; use "
+            "environment_dynamics_hint for generated state."
         ),
     )
     environment_dynamics_hint: str | None = Field(
@@ -83,19 +84,22 @@ class DomainDefinition(BaseModel):
         names = [server.name for server in self.mcp_servers]
         if len(names) != len(set(names)):
             raise ValueError(f"Domain {self.name!r} has duplicate MCP server names.")
+        early_rules = extract_keywords_from_jinja2_template(
+            self.environment_rules or ""
+        )
+        if early_rules:
+            raise ValueError(
+                f"environment_rules cannot reference {sorted(early_rules)}. "
+                "environment_rules must be a static string without Jinja templates; "
+                "use environment_dynamics_hint for generated state or "
+                "scenario_prompt for sampled inputs."
+            )
         unavailable_early = {
             "tool_state",
             "blueprint",
             "dataset_task",
             "verifier",
         }
-        early = extract_keywords_from_jinja2_template(self.environment_rules or "")
-        unavailable = early & unavailable_early
-        if unavailable:
-            raise ValueError(
-                f"environment_rules cannot reference {sorted(unavailable)}. "
-                "Use environment_dynamics_hint for generated state."
-            )
         early_task_hint = extract_keywords_from_jinja2_template(
             self.task_generation_hint or ""
         )

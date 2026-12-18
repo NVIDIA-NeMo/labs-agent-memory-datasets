@@ -27,6 +27,7 @@ from nemo_memory_datasets.prompts import (
     format_mcp_tool_servers,
     format_prompt_literal,
     format_stressor_description_lookup,
+    private_guidance_prompt,
 )
 
 
@@ -45,7 +46,10 @@ def build_scenario_column(
     return LLMStructuredColumnWithFeedback(
         name=SCENARIO_DESCRIPTION_COLUMN,
         model_alias=config.model.alias,
-        prompt=build_scenario_prompt(config.domain.scenario_prompt),
+        prompt=build_scenario_prompt(
+            config.domain.scenario_prompt,
+            environment_rules=config.domain.environment_rules,
+        ),
         generation_schema=GeneratedScenario,
         with_trace=dd.TraceType.ALL_MESSAGES
         if config.include_trace
@@ -60,6 +64,16 @@ def build_scenario_judge_feedback(
     config: GenerationConfig,
 ) -> JudgeFeedback:
     """Build the native scenario judge and its acceptance rules."""
+    private_sections = (
+        [
+            (
+                "Private runtime rules",
+                private_guidance_prompt(config.domain.environment_rules),
+            )
+        ]
+        if config.domain.environment_rules
+        else []
+    )
     return build_binary_judge_feedback(
         model_alias=config.judge_model.alias,
         judge_prompt_sections=[
@@ -71,6 +85,7 @@ def build_scenario_judge_feedback(
                     format_mcp_tool_servers(config.domain.mcp_servers, as_json=True)
                 ),
             ),
+            *private_sections,
             ("Global Execution Model", GLOBAL_EXECUTION_MODEL),
             ("Gate guidance", SCENARIO_LEVEL_ABSTRACTION_GUIDANCE),
         ],

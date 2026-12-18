@@ -14,6 +14,7 @@ from nemo_memory_datasets.prompts import (
     format_memory_dependency_source_description_lookup,
     format_prompt_section,
     format_stressor_description_lookup,
+    private_guidance_prompt,
 )
 
 
@@ -43,3 +44,18 @@ def test_format_memory_dependency_source_description_lookup() -> None:
         template.render(memory_dependency_source="user_provided_fact")
         == (MEMORY_DEPENDENCY_SOURCE_DESCRIPTIONS["user_provided_fact"])
     )
+
+
+def test_private_guidance_prompt_keeps_environment_rules_literal() -> None:
+    prompt = private_guidance_prompt(
+        "Static rules with literal {{ not_a_column }}.",
+        "Dynamic value: {{ state_value }}.",
+    )
+    rendered = (
+        ImmutableSandboxedEnvironment(undefined=StrictUndefined)
+        .from_string(prompt)
+        .render(state_value="observed")
+    )
+
+    assert "Static rules with literal {{ not_a_column }}." in rendered
+    assert "Dynamic value: observed." in rendered

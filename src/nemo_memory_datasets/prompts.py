@@ -52,11 +52,11 @@ def template_inputs(*templates: str | None) -> list[str]:
 def private_guidance_prompt(
     environment_rules: str | None, environment_dynamics_hint: str | None = None
 ) -> str:
-    """Format private guidance and preserve Jinja fields for Data Designer."""
+    """Format private guidance with literal environment rules and Jinja dynamics."""
     sections = []
     if environment_rules:
         sections.append(
-            f"### Environment rules\n\nUse these rules about how the environment operates to guide task creation.\n\n{environment_rules}"
+            f"### Environment rules\n\nUse these rules about how the environment operates to guide generation.\n\n{format_prompt_literal(environment_rules)}"
         )
     if environment_dynamics_hint:
         sections.append(
