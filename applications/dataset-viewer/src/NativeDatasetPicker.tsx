@@ -6,17 +6,14 @@
 import { useRef, useState } from "react";
 import { Alert, Button, Code, Group, Menu, Modal, Stack, Text, Title } from "@mantine/core";
 
-export type NativeFileHandle = FileSystemFileHandle & {
-  requestPermission?: (options: { mode: "readwrite" }) => Promise<PermissionState>;
-};
 type PickerWindow = Window & {
   showOpenFilePicker?: (options: {
     multiple: boolean;
     types: { description: string; accept: Record<string, string[]> }[];
-  }) => Promise<NativeFileHandle[]>;
+  }) => Promise<FileSystemFileHandle[]>;
 };
 
-export async function pickNativeFile(jsonOnly = false): Promise<NativeFileHandle | undefined> {
+async function pickNativeFile(): Promise<FileSystemFileHandle | undefined> {
   const picker = (window as PickerWindow).showOpenFilePicker;
   if (!picker) return undefined;
   const [handle] = await picker.call(window, {
@@ -26,7 +23,7 @@ export async function pickNativeFile(jsonOnly = false): Promise<NativeFileHandle
         description: "Dataset",
         accept: {
           "application/json": [".json"],
-          ...(!jsonOnly ? { "application/octet-stream": [".parquet"] } : {}),
+          "application/octet-stream": [".parquet"],
         },
       },
     ],
@@ -41,27 +38,30 @@ export function NativeDatasetPicker({
   onError,
 }: {
   disabled: boolean;
-  onFile: (file: File, handle?: NativeFileHandle) => void;
+  onFile: (file: File) => void;
   onFolder: (files: File[]) => void;
   onError: (error: unknown) => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+
   function openFolder() {
     setHelpOpen(false);
     folderInput.current?.click();
   }
+
   async function openFile() {
     setHelpOpen(false);
     try {
       const handle = await pickNativeFile();
-      if (handle) onFile(await handle.getFile(), handle);
+      if (handle) onFile(await handle.getFile());
       else fileInput.current?.click();
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) onError(error);
     }
   }
+
   return (
     <>
       <input
@@ -111,8 +111,8 @@ export function NativeDatasetPicker({
         <Stack gap="lg">
           <Alert color="teal" title="For stages, yields, and rejected candidates, open the run folder">
             Choose <strong>Open run folder…</strong> and select the generation run directory, for example{" "}
-            <Code>artifacts/first-run</Code>. This loads its dataset, recorded metrics,
-            and stage artifacts together.
+            <Code>artifacts/first-run</Code>. This loads its dataset, recorded metrics, and stage artifacts
+            together.
           </Alert>
           <div>
             <Title order={5}>Open one dataset file</Title>
@@ -135,8 +135,8 @@ export function NativeDatasetPicker({
             <Title order={5}>Inspect one intermediate or rejected batch</Title>
             <Text size="sm">
               Use <strong>Open file…</strong> for a specific stage file, for example{" "}
-              <Code>stage-3-task-generation/filter/rejected.parquet</Code>. Partial and rejected rows open
-              in the Generation view.
+              <Code>stage-3-task-generation/filter/rejected.parquet</Code>. Partial and rejected rows open in
+              the Tasks view.
             </Text>
           </div>
           <Text size="sm" c="dimmed">

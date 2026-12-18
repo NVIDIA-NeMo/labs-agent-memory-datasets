@@ -3,8 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { browserWorkflowTests } from "./browserWorkflow";
-import { editInspector } from "./inspector";
 import { test, expect } from "@playwright/test";
 import fs from "node:fs/promises";
 import { demo } from "../src/demo";
@@ -28,7 +26,9 @@ test("Pages build serves the project license and bundled dependency notices", as
   expect(parquetNotices).toContain("Copyright (c) 2016 Zhipeng Jia");
 });
 
-test("Pages build loads at a subpath and imports, edits, and exports without a backend", async ({ page }) => {
+test("Pages build loads at a subpath and inspects JSON datasets without any backend calls", async ({
+  page,
+}) => {
   const errors: string[] = [];
   const requests: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -55,65 +55,55 @@ test("Pages build loads at a subpath and imports, edits, and exports without a b
     buffer: Buffer.from(JSON.stringify(rows)),
   });
   await expect(page.getByRole("heading", { name: "Imported dataset" })).toBeVisible();
-  await editInspector(page);
-  await page.getByLabel("Instruction", { exact: true }).fill("Keep the agreed Thursday date.");
-  await expect(page.getByRole("button", { name: "Save dataset", exact: true })).toBeEnabled();
-  const downloaded = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download JSON", exact: true }).click();
-  const file = await (await downloaded).path();
-  const exported = JSON.parse(await fs.readFile(file!, "utf8"));
-  expect(exported[0].dataset_task.steps[0].workload.user_turns[0]).toBe("Keep the agreed Thursday date.");
-  expect(requests.filter((url) => new URL(url).pathname.includes("/api/") && !new URL(url).pathname.endsWith("/api/capabilities"))).toEqual([]);
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await expect(page.getByRole("main", { name: "Dataset overview" })).toBeVisible();
+  expect(requests.filter((url) => new URL(url).pathname.includes("/api/"))).toEqual([]);
   expect(errors).toEqual([]);
 });
 
-test("inspects partial JSON without requiring a task schema or exposing the example editor", async ({
-  page,
-}) => {
+test("inspects partial JSON with traces without requiring a task schema", async ({ page }) => {
   await page.addInitScript(() =>
     Object.defineProperty(window, "showOpenFilePicker", { value: undefined, configurable: true }),
   );
   await page.goto("./");
-  await page
-    .locator('input[type="file"]:not([webkitdirectory])')
-    .setInputFiles({
-      name: "scenario.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(
-        JSON.stringify([
-          {
-            input_id: "candidate-17",
-            scenario_description: "Remember the postponed launch",
-            scenario_description__attempts: 3,
-            scenario_description__trace: [{ role: "assistant", content: [{ type: "text", text: "Retained generation response" }] }],
-            candidate_rejection_reason: "Missing cross-session dependency",
-          },
-        ]),
-      ),
-    });
-  await expect(page.getByRole("tab", { name: "Generation Pipeline Details", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  await expect(page.getByRole("tab", { name: "View & Edit Dataset", exact: true })).toBeDisabled();
+  await page.locator('input[type="file"]:not([webkitdirectory])').setInputFiles({
+    name: "scenario.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify([
+        {
+          input_id: "candidate-17",
+          scenario_description: "Remember the postponed launch",
+          scenario_description__attempts: 3,
+          scenario_description__trace: [
+            { role: "assistant", content: [{ type: "text", text: "Retained generation response" }] },
+          ],
+          candidate_rejection_reason: "Missing cross-session dependency",
+        },
+      ]),
+    ),
+  });
   await expect(page.getByText("Missing cross-session dependency", { exact: true })).toBeVisible();
-  await expect(page.getByText("Yield metrics are unavailable.", { exact: false })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save dataset", exact: true })).toBeHidden();
-  await expect(page.getByRole("button", { name: "Download JSON", exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "Scenario traces (1)" }).click();
-  const traces = page.getByRole("dialog", { name: "Scenario traces", exact: true });
-  await expect(traces.getByText("Retained generation response", { exact: true })).toBeVisible();
-  await expect(traces.getByText("scenario_description__trace", { exact: true })).toBeVisible();
-  await expect(traces.getByText("Column attempts (scenario_description): 3", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "View traces (1)", exact: true }).click();
+  const drawer = page.getByRole("complementary", { name: "Generation traces and reasoning" });
+  await expect(drawer.getByText("Retained generation response", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("scenario_description__trace", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("3 attempts", { exact: true })).toBeVisible();
 });
 
-test("imports nested Parquet in the hosted build and preserves editor changes across views", async ({
+test("imports nested Parquet in the hosted build and inspects initial state and verifier oracles", async ({
   page,
 }) => {
   const { parquetFixture } = await import("../testParquet");
   const rows = demo();
   rows[0].dataset_task.title = "Parquet Atlas";
-  rows[0].tool_state = { server: { records: [{ a: 1 }, { b: null }], mixed: [1, "1", false, null], text: ["42", "null", '{"x":1}'] } };
+  rows[0].tool_state = {
+    server: {
+      records: [{ a: 1 }, { b: null }],
+      mixed: [1, "1", false, null],
+      text: ["42", "null", '{"x":1}'],
+    },
+  };
   rows[0].verifier!.steps[0].oracle = {
     calls: [
       { server: "music", tool: "music-search-tracks", arguments: { query: "1989" } },
@@ -125,31 +115,17 @@ test("imports nested Parquet in the hosted build and preserves editor changes ac
     Object.defineProperty(window, "showOpenFilePicker", { value: undefined, configurable: true }),
   );
   await page.goto("./");
-  await page
-    .locator('input[type="file"]:not([webkitdirectory])')
-    .setInputFiles({
-      name: "batch.parquet",
-      mimeType: "application/octet-stream",
-      buffer: parquetFixture(rows, { version: 1, columns: { tool_state: [[]], verifier: [[]] } }, true),
-    });
+  await page.locator('input[type="file"]:not([webkitdirectory])').setInputFiles({
+    name: "batch.parquet",
+    mimeType: "application/octet-stream",
+    buffer: parquetFixture(rows, { version: 1, columns: { tool_state: [[]], verifier: [[]] } }, true),
+  });
   await expect(page.getByRole("heading", { name: "Parquet Atlas" })).toBeVisible();
-  await editInspector(page);
-  await page.getByLabel("Instruction", { exact: true }).fill("Edited Parquet instruction.");
-  await editInspector(page);
-  await page.getByLabel("Checks JSON", { exact: true }).fill("[]");
-  await page.getByRole("tab", { name: "Generation Pipeline Details", exact: true }).click();
-  await expect(page.getByRole("main", { name: "Generation inspection" })).toBeVisible();
-  await page.getByRole("tab", { name: "View & Edit Dataset", exact: true }).click();
-  await editInspector(page);
-  await expect(page.getByLabel("Instruction", { exact: true })).toHaveValue("Edited Parquet instruction.");
-  await editInspector(page);
-  await expect(page.getByLabel("Checks JSON", { exact: true })).toHaveValue("[]");
-  const downloaded = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download JSON", exact: true }).click();
-  const exported = JSON.parse(await fs.readFile((await (await downloaded).path())!, "utf8"));
-  const expected = structuredClone(rows);
-  expected[0].dataset_task.steps[0].workload.user_turns = ["Edited Parquet instruction."];
-  expect(exported).toEqual(expected);
+  const detail = page.locator(".storyboard-detail");
+  await detail.getByText(/Oracle reference solution/).click();
+  await expect(detail.getByText("music.music-search-tracks")).toHaveCount(2);
+  await page.getByRole("tab", { name: /^Initial State/ }).click();
+  await expect(page.getByRole("table", { name: "server records" })).toBeVisible();
 });
 
 test("opens a native run folder with yield metrics and rejected Parquet rows without a backend", async ({
@@ -181,12 +157,13 @@ test("opens a native run folder with yield metrics and rejected Parquet rows wit
   const choosing = page.waitForEvent("filechooser");
   await page.getByRole("menuitem", { name: "Open run folder…", exact: true }).click();
   await (await choosing).setFiles(root);
-  await expect(page.getByRole("heading", { name: "The Atlas launch", exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "Generation Pipeline Details", exact: true }).click();
-  await expect(page.getByText("Overall yield: 50.0%", { exact: true })).toBeVisible();
-  await page.getByText("Rejected (1)", { exact: true }).click();
-  await expect(page.getByText("Rejected folder candidate", { exact: true })).toBeVisible();
-  await expect(page.getByText("Missing memory dependency", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main", { name: "Dataset overview" })).toBeVisible();
+  await expect(page.getByText("50.0% yield")).toBeVisible();
+  await page.getByRole("button", { name: /^Tasks/ }).click();
+  await page.getByText("Discarded (1)", { exact: true }).click();
+  await page.getByRole("table", { name: "Dataset tasks" }).locator("tbody tr").first().click();
+  await expect(page.getByRole("heading", { name: "Rejected folder candidate", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("main", { name: "Task detail" }).getByText("Missing memory dependency", { exact: true }),
+  ).toBeVisible();
 });
-
-browserWorkflowTests();
