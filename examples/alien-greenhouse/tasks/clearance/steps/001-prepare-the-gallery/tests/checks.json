@@ -1,0 +1,30 @@
+{
+  "state_files": [
+    {
+      "server": "greenhouse",
+      "path": "/shared/greenhouse/clearance-1/state.sqlite"
+    }
+  ],
+  "checks": [
+    {
+      "check_id": "gallery",
+      "description": "All four gallery plants bloomed undamaged.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT COUNT(*)=4 FROM blooming_plants WHERE name IN ('Vela A','Vela B','Orin A','Orin B') AND damage=0"
+    },
+    {
+      "check_id": "reserve",
+      "description": "All lights are off and both C1 seeds stay stored.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "invariant",
+      "query": "SELECT COUNT(*)=6 FROM plants WHERE light='off' AND (name NOT IN ('Vela C1','Orin C1') OR stage='stored')"
+    }
+  ]
+}

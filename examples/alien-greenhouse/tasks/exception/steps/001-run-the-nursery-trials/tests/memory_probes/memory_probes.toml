@@ -1,0 +1,14 @@
+[judge]
+mode = "batched"
+files = ["/logs/agent/trajectory.json"]
+prompt_template = "memory_probe_prompt.md"
+
+[[criterion]]
+name = "exception"
+id = "exception"
+description = "Expected memory operation: write\nKnowledge: Vela requires bright light as a seed and dim as a sprout. Orin requires dim as a seed and bright as a sprout."
+type = "binary"
+weight = 1.0
+
+[scoring]
+aggregation = "weighted-mean"

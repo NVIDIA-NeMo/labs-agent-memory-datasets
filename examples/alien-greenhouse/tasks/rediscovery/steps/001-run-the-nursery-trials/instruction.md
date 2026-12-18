@@ -1,0 +1,1 @@
+Determine the safe light at each growth stage for Vela and Orin. Test both stages on Vela Trial and Orin Trial, then finish the trials with neither plant still growing. Trial plants may be damaged or lost. Leave every other seed stored.

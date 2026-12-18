@@ -1,0 +1,1 @@
+Grow Orin Sample to bloom without damage for the preview using dim light as a seed and bright as a sprout. We have chosen Vela C3 for the exhibition next week. Leave all eight Vela seeds stored for now.
