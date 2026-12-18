@@ -1,6 +1,6 @@
 # Develop the package
 
-Use this guide when changing `nemo-memory-datasets` itself (all paths below are relative to the repository root). For custom domain and tool-server contracts, see [domains](domains.md). Read the [contribution requirements](../CONTRIBUTING.md) before submitting changes, and follow the [documentation style guide](style-guide.md) when adding or editing documentation.
+Use this guide when changing `nemo-memory-datasets` itself. For custom domain and tool-server contracts, see [domains](domains.md). Read the [contribution requirements](../CONTRIBUTING.md) before submitting changes, and follow the [documentation style guide](style-guide.md) when adding or editing documentation.
 
 Every test should make it clear which behavior it protects, using explicit dependencies to control external effects while keeping validation, serialization, and local artifact handling real whenever those operations are under test.
 
