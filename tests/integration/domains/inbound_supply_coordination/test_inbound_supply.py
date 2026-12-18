@@ -632,14 +632,10 @@ def test_supply_prompts_preserve_initial_date_and_seed_schema():
 
 
 def test_supply_guidance_uses_runtime_transport_rates():
-    renderer = Environment(undefined=StrictUndefined)
-    rendered = renderer.from_string(
-        inbound_supply_coordination_domain.environment_rules
-    ).render()
+    rules = inbound_supply_coordination_domain.environment_rules
+    assert rules is not None
     rates = json.loads(
-        rendered.split(f"Transport rates in {CURRENCY}: ", 1)[1].split(
-            ". Durations", 1
-        )[0]
+        rules.split(f"Transport rates in {CURRENCY}: ", 1)[1].split(". Durations", 1)[0]
     )
     assert rates == TRANSPORT_RATES
 

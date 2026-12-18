@@ -69,6 +69,7 @@ def test_scenario_writer_and_judge_receive_seed_context(make_model, stage_model_
     assert section(writer, "Background") == SCENARIO_GENERATION_BACKGROUND.strip()
     assert section(writer, "Global Execution Model") == GLOBAL_EXECUTION_MODEL.strip()
     assert section(writer, "Domain scenario guidance") == domain_guidance
+    assert "## Private runtime rules" not in writer
     dependency_guidance = section(writer, f"Memory dependency source: {source}")
     assert f"Use **{source}** as the primary source" in dependency_guidance
     assert source_description in dependency_guidance
@@ -78,6 +79,7 @@ def test_scenario_writer_and_judge_receive_seed_context(make_model, stage_model_
 
     assert section(judge, "Generated scenario") == description
     assert section(judge, "Global Execution Model") == GLOBAL_EXECUTION_MODEL.strip()
+    assert "## Private runtime rules" not in judge
     assert "Build a scenario from" not in judge
     constraints = section(judge, "Sampled scenario constraints").splitlines()
     assert f"- title: {title}" in constraints
@@ -100,13 +102,15 @@ def test_scenario_semantic_gate_receives_registered_mcp_semantics(
     make_model, stage_model_setup
 ):
     domain = greenhouse_domain
-    _, judge, _ = _scenario_prompts(
+    writer, judge, _ = _scenario_prompts(
         make_model,
         stage_model_setup,
         domain,
         scenario_purpose="research_trial",
     )
 
+    assert domain.environment_rules in section(writer, "Private runtime rules")
+    assert domain.environment_rules in section(judge, "Private runtime rules")
     tools = json_after(judge, "## MCP tool definitions and semantics\n\n")
     assert set(tools) == {"greenhouse"}
     assert [Tool.model_validate(tool) for tool in tools["greenhouse"]] == (
@@ -135,7 +139,7 @@ def test_scenario_semantic_gate_reports_when_registered_server_has_no_tools(
 
 
 def test_scenario_requests_receive_rendered_context(
-    make_model, notes_config, notes_row
+    make_model, notes_config, notes_row, expected_runtime_rules
 ):
     notes_row["scenario_description"] += (
         "\n\n### Supplied heading\n\nKeep the complete scenario."
@@ -154,9 +158,11 @@ def test_scenario_requests_receive_rendered_context(
     assert section(writer, "Domain scenario guidance") == (
         f"Describe a {notes_row['scenario_kind']} record review.\n\n{notes_row['record_note']}"
     )
+    assert expected_runtime_rules in section(writer, "Private runtime rules")
 
     judge = user_prompt(client.acompletion.call_args_list[1].args[0])
     assert section(judge, "Generated scenario") == notes_row["scenario_description"]
+    assert expected_runtime_rules in section(judge, "Private runtime rules")
 
     source = notes_row["memory_dependency_source"]
     stressor = notes_row["stressor_template"]

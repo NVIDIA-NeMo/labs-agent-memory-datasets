@@ -78,7 +78,6 @@ def build_environment_column(config: GenerationConfig) -> dd.CustomColumnConfig:
                 for column in definition.seed_finalizer_columns
             ),
             *template_inputs(
-                config.domain.environment_rules,
                 *(definition.state_generation_hint for definition in definitions),
             ),
         ],
