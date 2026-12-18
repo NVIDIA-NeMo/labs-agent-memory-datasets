@@ -22,6 +22,9 @@ def test_format_prompt_section() -> None:
     assert format_prompt_section("Scenario", "A concrete scenario.") == (
         "## Scenario\n\nA concrete scenario."
     )
+    assert format_prompt_section("Rules", "Static rules.", level=3) == (
+        "### Rules\n\nStatic rules."
+    )
 
 
 def test_format_stressor_description_lookup() -> None:
