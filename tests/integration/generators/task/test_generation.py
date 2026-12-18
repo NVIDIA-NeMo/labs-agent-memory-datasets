@@ -101,3 +101,61 @@ def test_task_repairs_private_information_leaks_with_detailed_feedback(
     assert [
         step["workload"]["user_turns"] for step in result["dataset_task"]["steps"]
     ] == [step.user_turns for step in generated_task.steps]
+
+
+@pytest.mark.parametrize(
+    ("source", "expected_branch", "excluded_branch"),
+    [
+        (
+            "user_provided_fact",
+            "State the user choice explicitly.",
+            "Let the agent infer the rule from feedback.",
+        ),
+        (
+            "interaction_derived_insight",
+            "Let the agent infer the rule from feedback.",
+            "State the user choice explicitly.",
+        ),
+    ],
+)
+def test_task_column_and_judge_render_jinja_in_task_generation_hint(
+    make_model,
+    notes_config,
+    notes_row,
+    generated_task,
+    source,
+    expected_branch,
+    excluded_branch,
+):
+    hint = (
+        "Delay window: {{ delay_days }} days. "
+        "{% if memory_dependency_source == 'user_provided_fact' %}"
+        "State the user choice explicitly."
+        "{% elif memory_dependency_source == 'interaction_derived_insight' %}"
+        "Let the agent infer the rule from feedback."
+        "{% endif %}"
+    )
+    config = notes_config.model_copy(
+        update={
+            "domain": notes_config.domain.model_copy(
+                update={"task_generation_hint": hint}
+            )
+        }
+    )
+    row = {**notes_row, "memory_dependency_source": source}
+    stage = build_task_stage(config)
+    column = stage.builder.get_column_config("dataset_task")
+    model, client = make_model(
+        config.model_setup, [generated_task.model_dump(), passing_scores(column)]
+    )
+
+    run_column(column, row, {model.model_alias: model})
+
+    expected = f"Delay window: {row['delay_days']} days. {expected_branch}"
+    assert len(client.acompletion.call_args_list) == 2
+    for call in client.acompletion.call_args_list:
+        guidance = section(user_prompt(call.args[0]), "Domain task-generation guidance")
+        assert guidance == expected
+        assert excluded_branch not in guidance
+        assert "{%" not in guidance
+        assert "{{" not in guidance

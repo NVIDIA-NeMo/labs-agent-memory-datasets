@@ -44,11 +44,7 @@ def build_task_column(
             mcp_tool_specs=format_prompt_literal(
                 format_mcp_tool_servers(config.domain.mcp_servers, as_json=True)
             ),
-            task_generation_hint=(
-                format_prompt_literal(config.domain.task_generation_hint)
-                if config.domain.task_generation_hint
-                else None
-            ),
+            task_generation_hint=config.domain.task_generation_hint,
             private_context=private_guidance_prompt(config.domain.environment_rules),
         ),
         generation_schema=GeneratedTask,
