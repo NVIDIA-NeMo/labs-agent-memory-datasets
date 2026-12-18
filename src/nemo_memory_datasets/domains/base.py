@@ -81,32 +81,34 @@ class DomainDefinition(BaseModel):
 
     @model_validator(mode="after")
     def _validate_definition(self) -> Self:
-        names = [server.name for server in self.mcp_servers]
-        if len(names) != len(set(names)):
+        server_names = [server.name for server in self.mcp_servers]
+        if len(server_names) != len(set(server_names)):
             raise ValueError(f"Domain {self.name!r} has duplicate MCP server names.")
-        early_rules = extract_keywords_from_jinja2_template(
+        environment_rules_references = extract_keywords_from_jinja2_template(
             self.environment_rules or ""
         )
-        if early_rules:
+        if environment_rules_references:
             raise ValueError(
-                f"environment_rules cannot reference {sorted(early_rules)}. "
+                f"environment_rules cannot reference {sorted(environment_rules_references)}. "
                 "environment_rules must be a static string without Jinja templates; "
                 "use environment_dynamics_hint for generated state or "
                 "scenario_prompt for sampled inputs."
             )
-        unavailable_early = {
+        unavailable_task_hint_columns = {
             "tool_state",
             "blueprint",
             "dataset_task",
             "verifier",
         }
-        early_task_hint = extract_keywords_from_jinja2_template(
+        task_generation_hint_references = extract_keywords_from_jinja2_template(
             self.task_generation_hint or ""
         )
-        unavailable_hint = early_task_hint & unavailable_early
-        if unavailable_hint:
+        invalid_task_hint_references = (
+            task_generation_hint_references & unavailable_task_hint_columns
+        )
+        if invalid_task_hint_references:
             raise ValueError(
-                f"task_generation_hint cannot reference {sorted(unavailable_hint)}. "
+                f"task_generation_hint cannot reference {sorted(invalid_task_hint_references)}. "
                 "Only sampled inputs and scenario_description are available."
             )
         return self
