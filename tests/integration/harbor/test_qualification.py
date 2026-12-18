@@ -221,7 +221,7 @@ def test_live_replay_keeps_error_and_stops(
     assert trajectory["steps"][1]["observation"]["results"]
     assert (
         next(p for p in state[0].list_plants()["plants"] if p["name"] == "A1")["light"]
-        == "dim"
+        == "off"
     )
 
 

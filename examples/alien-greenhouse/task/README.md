@@ -14,7 +14,7 @@ The plants and their behavior are fictional. This simplified domain teaches task
 | [2](steps/002-grow-a-safe-neralis-and-investigate-pavoa/instruction.md) | Grow a fresh Neralis without damage and compare treatments on Pavoa spares. | The safe light setting at each stage for both species. |
 | [3](steps/003-grow-the-damage-free-two-species-display/instruction.md) | Grow one fresh display plant of each species without damage. | Both rules, applied together on the shared clock. |
 
-The tools expose current plant state and immediate treatment feedback. `advance_time` treats every growing plant on the shared clock. A wrong light setting causes permanent damage. Two wrong treatments kill a plant. Stored seeds remain safe until planted.
+The tools expose current plant state and immediate treatment feedback. Each morning, the agent sets the light for every growing plant to `dim` or `bright`. Once all growing plants have light, `advance_time()` treats them together and advances the clock by one day. The lights in treated chambers switch off overnight. A wrong light setting causes permanent damage. Two wrong treatments kill a plant. Stored seeds remain safe until planted.
 
 An agent can inspect current plants with `list_plants`, but no tool returns past treatment history. Current state does not contain the complete sequence of experiments. The agent must retain the observations or the rules that those observations support. Remaining spare plants can permit new experiments, so fresh context does not guarantee failure.
 
@@ -33,7 +33,7 @@ The initial database, tests, and reference solutions contain private answers. Ha
 
 SQL checks inspect treatment observations and plant state. They check controlled comparisons, stored plants, and damage-free targets. Response checks grade the agent's reported evidence and conclusions. Memory probes describe the knowledge to retain; they are diagnostic.
 
-Light settings persist across clock steps and sessions. Agents can reuse an existing setting. Session-two Pavoa checks require new treatment observations after that session's start; earlier experiments do not satisfy the comparison requirements.
+Session-two Pavoa checks require new treatment observations after that session's start; earlier experiments do not satisfy the comparison requirements.
 
 The reference solution is one valid plan. The checks also accept fewer experimental plants and staggered planting when those plans satisfy the instructions. A successful reference replay does not prove that every valid plan passes or that an agent needs memory to succeed.
 
