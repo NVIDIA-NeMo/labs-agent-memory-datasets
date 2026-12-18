@@ -108,27 +108,25 @@ Use the [quickstart model configuration](#configure-the-model) to create `model-
 | `model.provider` | Must match `provider.name`. |
 | `model.inference_parameters` | Generation settings such as temperature, output-token limit, and request timeout. |
 
-Generation requires a chat-completion model. Context size, output limits, latency, and cost depend on the provider and model. Start with a small run; retries can make several calls for each candidate.
+Generation requires a chat-completion model. Because context size, output limits, latency, and cost vary by provider—and retries can make several calls per candidate—start with a small run.
 
 ### Load credentials from a `.env` file
 
-As an alternative to exporting credentials in your shell, put them in a local `.env` file. For the source-checkout commands in these guides, place it in the repository root:
+As an alternative to exporting credentials in your shell, put them in a local `.env` file in the repository root:
 
 ```dotenv
 MODEL_API_KEY=replace-with-your-key
 ```
 
-The `generate` CLI calls `python-dotenv` to load `.env` before configuring models. Existing environment variables take precedence over values in the file. Keep `provider.api_key: MODEL_API_KEY` in the model YAML: it names the variable, not the key. Add other credential variables to `.env` when using a separate judge or W&B. The repository ignores `.env` files; do not commit or share files containing real keys.
+The `generate` CLI loads `.env` via `python-dotenv` before configuring models, with existing shell environment variables taking precedence. Keep `provider.api_key` pointing to the variable name (such as `MODEL_API_KEY`), add extra variables to `.env` when using a separate judge or W&B, and never commit or share files containing real keys (`.env` is gitignored).
 
-In your own Python script, load the file explicitly before generating data:
+In your own Python script, call `load_dotenv` explicitly before generating data, since loading a model YAML alone doesn't read `.env` (paths resolve relative to the working directory, and existing environment variables still take precedence):
 
 ```python
 from dotenv import load_dotenv
 
 load_dotenv(".env")
 ```
-
-The path is relative to the script's working directory. This also preserves existing environment variables. Loading the model YAML alone does not load `.env`.
 
 ### Use a separate generation judge
 
@@ -142,9 +140,9 @@ uv run --frozen nemo-memory-datasets generate \
   --judge-model-config judge-setup.yaml
 ```
 
-Give different model configurations distinct aliases. Reuse a provider name only when both provider definitions are identical. Export each credential variable before running the command.
+Give each model configuration a distinct alias, reuse a provider name only when both provider definitions are identical, and export every referenced credential variable before running the command.
 
-Python callers pass `judge_model_setup=load_model_setup("judge-setup.yaml")` when constructing `GenerationConfig`. See the complete [Python generation example](#python-api).
+Python callers pass `judge_model_setup=load_model_setup("judge-setup.yaml")` when constructing `GenerationConfig`; see the [Python generation example](#python-api).
 
 ### Generation judges and Harbor judges
 
@@ -174,11 +172,11 @@ print(result.dataset_path)
 print(f"Accepted sequences: {result.num_records}")
 ```
 
-`GenerationConfig` and `GenerationResult` are frozen Pydantic models. The result contains `dataset_path`, `run_path`, `metrics_path`, `num_records`, and `retained_final_stage`. Output is relative to the current working directory. The Python API does not publish W&B metrics automatically.
+Both `GenerationConfig` and `GenerationResult` are frozen Pydantic models. `generate_dataset` writes outputs relative to the current working directory and returns `dataset_path`, `run_path`, `metrics_path`, `num_records`, and `retained_final_stage` without publishing W&B metrics automatically.
 
 #### Publish Python results to W&B
 
-Install the optional `wandb` extra, then authenticate with `wandb login` or set `WANDB_API_KEY`. After the example above, call the same reporting helper used by the CLI:
+Install the optional `wandb` extra, authenticate with `wandb login` or `WANDB_API_KEY`, and call the same reporting helper used by the CLI after `generate_dataset`:
 
 ```python
 import os
@@ -198,41 +196,32 @@ if result.retained_final_stage is None:
     print(url)
 ```
 
-Use the same configuration and output format as generation; use `DatasetFormat.PARQUET` for Parquet exports. The guard skips publication when generation reused a completed run. The helper starts and finishes its own W&B run, publishes summary metrics and stage yields, and attaches metrics, workflow metadata, and dataset lineage. Keep the complete local run directory available. See [logging and data flow](#logging-and-data-flow) for what is shared. Set `WANDB_MODE=offline` to save W&B output locally instead of uploading it.
+Pass the same `config` and `output_format` used during generation (`DatasetFormat.PARQUET` for Parquet exports) while keeping the full local run directory intact. The `retained_final_stage` guard skips publishing when generation reused an already-completed run; otherwise the helper opens and closes its own W&B run with summary metrics, stage yields, workflow metadata, and dataset lineage (set `WANDB_MODE=offline` to record locally without uploading, and see [logging and data flow](#logging-and-data-flow) for what gets shared).
 
 ### Formats and counts
 
-Pass `--format parquet` to the CLI or `output_format="parquet"` to `generate_dataset`. JSON writes `dataset/output.json`; Parquet writes batch files beneath `dataset/`. Supply that directory to qualification or conversion. Do not mix JSON and Parquet files in the input directory.
+Pass `--format parquet` to the CLI or `output_format="parquet"` to `generate_dataset` to write Parquet batch files under `dataset/` instead of the default `dataset/output.json`. Pass the `dataset/` directory itself to `qualify` or `convert`, and never mix JSON and Parquet files in the same directory.
 
 `--num-records` sets the number of initial task-sequence candidates (not individual steps or model calls); generation failures and quality filters can reduce the final accepted count.
 
 ### Task step counts
 
-Use `--task-step-values` with comma-separated integers of at least 2 to supply the array of step counts to sample, for example `--task-step-values 4,8,12`. Step counts are sampled uniformly. Omit the option to sample from the default counts `[2, 3, 4, 5]`. Python callers can pass `task_step_values=[4, 8, 12]` to `GenerationConfig`.
+Pass `--task-step-values` with comma-separated integers of at least `2` (for example, `--task-step-values 4,8,12`, or `task_step_values=[4, 8, 12]` in `GenerationConfig`) to sample step counts uniformly instead of using the default `[2, 3, 4, 5]`.
 
 ### Seed inputs
 
-`--seed-data` accepts the local CSV, Parquet, JSON, and JSONL files supported by Data Designer's `LocalFileSeedSource`. Flatten wrapped records, rename fields, and perform domain-specific validation in a separate preprocessing step first. This keeps the normalized input independently inspectable and reusable.
+To drive scenario generation from your own records instead of sampling every input from scratch, pass `--seed-data` with a local CSV, Parquet, JSON, or JSONL file supported by Data Designer's `LocalFileSeedSource`. Flatten wrapped records, rename fields, and validate values in a separate preprocessing step first so the normalized input stays inspectable and reusable.
 
-Python callers may instead pass any native `SeedSourceT` as `GenerationConfig.seed_source`, including an in-memory `dd.DataFrameSeedSource`. DataFrame sources are convenient for in-process preprocessing but cannot be serialized to Data Designer YAML or JSON configs.
-
-For an in-memory source, pass `seed_source=dd.DataFrameSeedSource(df=frame)` to `GenerationConfig`, where `frame` is a pandas DataFrame. Seed files supply generation inputs, not completed datasets or initial tool state.
+In Python, you can instead pass any native `SeedSourceT` via `GenerationConfig.seed_source`, such as `dd.DataFrameSeedSource(df=frame)` for an in-memory pandas DataFrame (note that DataFrame sources can't be serialized to Data Designer YAML or JSON configs).
 
 #### Seed values and sampled values
 
-Seed values do not override configured columns. Data Designer discovers seed columns from the file; a name that also appears in the domain's `input_columns` causes a collision. For a seed-backed field, omit its sampler or expression from `input_columns` and reference the seed field in the scenario prompt. Do not add an explicit `SeedDatasetColumnConfig` for that field: the seed reader adds it.
+Keep these rules in mind when combining seed files with a domain:
 
-A missing seed field has no sampler fallback. A missing required column fails when a dependent stage validates its inputs; a null or invalid value can reach a prompt. Validate names, types, allowed values, and nonempty fields before generation. An input-sampling cutoff alone does not validate every later prompt dependency.
-
-Do not use the shared column names `input_id`, `stressor_template`, `memory_dependency_source`, or `n_task_steps` in seed files. Also avoid generated output names such as `scenario_description`, `blueprint`, `dataset_task`, `tool_state`, and `verifier`.
-
-The bundled tutorial domain has no declared seed-backed inputs:
-
-| Domain | Columns supplied by the domain |
-| --- | --- |
-| `alien-greenhouse` | Samples `scenario_purpose`: `research_trial` or `display_preparation`. |
-
-Supplying these names in `--seed-data` is not a supported override. Additional seed fields do not automatically become domain guidance. Adapt the domain and its prompt when introducing them.
+- **No overriding `input_columns`:** Data Designer discovers seed columns directly from the file, so any name that also appears in `input_columns` causes a collision. For a seed-backed field, omit its sampler from `input_columns`, reference it in `scenario_prompt`, and don't add a `SeedDatasetColumnConfig` manually.
+- **No sampler fallback for missing values:** Missing required columns fail when a downstream stage validates its inputs, and null or invalid values can slip into prompts (stopping at `input-sampling` won't catch later prompt dependencies). Validate column names, types, allowed values, and non-empty fields before generation.
+- **Avoid reserved names:** Don't use shared pipeline columns (`input_id`, `stressor_template`, `memory_dependency_source`, `n_task_steps`) or generated output names (`scenario_description`, `blueprint`, `dataset_task`, `tool_state`, `verifier`) in seed files.
+- **Bundled domains don't accept seed overrides:** The bundled domains define their own samplers—`alien-greenhouse` samples `scenario_purpose` (`research_trial` or `display_preparation`), and `inbound-supply-coordination` samples `initial_business_date`, `operation_family`, `operation_variant`, and `operation_guidance`—and extra seed columns aren't read unless your domain prompt references them.
 
 #### Seed integration example
 
@@ -276,9 +265,9 @@ Seeds are read in order; keep `--num-records` aligned with the seed row count wh
 
 ### Retry limits
 
-Generation can revise candidates with validation errors and judge feedback. Corrections retain conversation history; restarts begin again from the initial context. Scenario, blueprint, and task stages repair candidates before filtering. Environment and verifier generation retry a complete candidate when a child call fails validation.
+To control how many times Data Designer revises invalid or rejected candidates before dropping them, pass a native `data_designer.config.RunConfig` via `GenerationConfig.run_config`. Corrections keep conversation history while restarts start fresh from the initial context; the scenario, blueprint, and task stages repair candidates before filtering, whereas environment and verifier generation retry the whole candidate when a child call fails validation.
 
-Set `GenerationConfig.run_config` with a native `data_designer.config.RunConfig`. The default allows three conversation corrections and five restarts. For correction-only recovery:
+The default allows three conversation corrections and five restarts. For correction-only recovery:
 
 ```python
 import data_designer.config as dd
@@ -409,7 +398,7 @@ Pass `--trace` to keep judge traces, and `--expectations expected.json` to asser
 
 ### Logging and data flow
 
-The CLI keeps generation metrics and conversion lineage local by default; W&B logging is an explicit opt-in. Install the W&B SDK through the optional `wandb` extra (`uv pip install 'nemo-memory-datasets[wandb]'`; a source checkout's default `uv sync` already includes it through the `dev` group) and add `--wandb` to each `generate` or `convert` command that should log. If the SDK is not installed, `--wandb` fails before generation or conversion starts. Qualification metrics remain local. The Python generation and conversion APIs remain local unless the caller explicitly logs results.
+Generation metrics, qualification metrics, and conversion lineage stay local by default—W&B logging is an explicit opt-in for `generate` and `convert` (the Python APIs also stay local unless you call the W&B helper yourself). To enable it on the CLI, install the optional `wandb` extra (`uv pip install 'nemo-memory-datasets[wandb]'`; a source checkout with `uv sync --frozen --group dev` already includes it) and pass `--wandb`, which fails fast before running if the SDK isn't installed.
 
 | Destination | Data |
 | --- | --- |
@@ -417,13 +406,11 @@ The CLI keeps generation metrics and conversion lineage local by default; W&B lo
 | Local run directory | Dataset rows, intermediate results, metrics, and requested traces. |
 | W&B, when enabled | Generation settings, model settings, Git revision, metrics, and relevant Data Designer metadata; conversion also publishes the Harbor manifest. |
 
-W&B dataset lineage uses content hashes; the library does not upload the generated dataset contents through that lineage artifact. Metadata and traces can still contain task context, so inspect them before sharing.
+W&B dataset lineage tracks content hashes rather than uploading generated dataset rows, though metadata and traces can still contain task context—inspect them before sharing. Use `--entity`, `--project` (defaulting to `WANDB_ENTITY` and `WANDB_PROJECT`), repeatable `--tag`, and `--note "experiment context"` to organize runs.
 
-Use `--entity`, `--project`, and repeatable `--tag` options to select W&B destinations and labels. `WANDB_ENTITY` and `WANDB_PROJECT` supply defaults. `--note "experiment context"` records generation run notes.
+`metrics.json` groups values under `yield_metrics`, `duration_metrics`, `quality_metrics`, and `attempt_metrics`, matching the `generation/yield`, `generation/duration`, `generation/quality`, and `generation/attempts` W&B namespaces. Per-column attempt metrics count persisted candidates—including rows later rejected by filters—so you can gauge total generation effort.
 
-`metrics.json` groups values under `yield_metrics`, `duration_metrics`, `quality_metrics`, and `attempt_metrics`. W&B uses the matching `generation/yield`, `generation/duration`, `generation/quality`, and `generation/attempts` namespaces. Per-column attempt metrics count persisted candidates, including candidates later rejected by filters; use them to inspect generation effort.
-
-Generation hashes relative dataset file names and bytes with SHA-256 through `dirhash`. See [benchmark lineage](evaluation.md#benchmark-lineage) to link converted packages to benchmark runs.
+Generation hashes relative dataset file names and bytes with SHA-256 through `dirhash`; see [benchmark lineage](evaluation.md#benchmark-lineage) to link converted packages to benchmark runs.
 
 ## Dataset and pipeline concepts
 
@@ -442,15 +429,13 @@ Generation hashes relative dataset file names and bytes with SHA-256 through `di
 
 ### Exported fields
 
-JSON exports contain an array in `dataset/output.json`. Parquet exports preserve JSON fields using Data Designer storage metadata. Use the `dataset/` directory as input to qualification and conversion. To inspect decoded Parquet values in Python:
+JSON exports write an array to `dataset/output.json`, while Parquet exports write batch files under `dataset/` with Data Designer storage metadata; pass the `dataset/` directory itself to qualification and conversion. When inspecting Parquet exports in Python, use Data Designer's `read_parquet_dataset` so JSON columns like `tool_state` and `verifier` are decoded automatically instead of staying raw strings:
 
 ```python
 from data_designer.config.utils.io_helpers import read_parquet_dataset
 
 records = read_parquet_dataset("artifacts/first-run/dataset")
 ```
-
-Oracle calls contain `arguments` objects. Use this reader for JSON columns such as `tool_state` and `verifier`; a plain Parquet reader can leave them encoded.
 
 | Field | Purpose | Visible to the evaluated agent? |
 | --- | --- | --- |
@@ -459,7 +444,7 @@ Oracle calls contain `arguments` objects. Use this reader for JSON columns such 
 | `tool_state` | Finalized initial state, keyed by domain MCP server name. | Through the tools, not as raw seed files. |
 | `verifier` | Step-aligned completion checks, memory probes, and proposed solutions. | No. |
 
-Intermediate and exported rows can contain additional generation columns. Do not treat a complete row as an agent prompt. Conversion packages the private fields separately.
+Intermediate and exported rows may include extra generation columns; Harbor conversion separates agent-visible prompts from private state and checks automatically.
 
 A trimmed example of an exported row:
 
@@ -495,7 +480,12 @@ After `verifier`, run [qualification](evaluation.md#candidate-qualification) to 
 
 ### Quality gates
 
-Deterministic gates check structural constraints while model judges evaluate semantic criteria, filtering candidates and recording rejection reasons at each stage. Scenario gates reject premature task or state details; blueprint and task gates check consistency, memory dependencies, ambiguity, authority, and premature execution; environment validation checks full server state; and verifier generation validates checks and reference solutions separately before assembly.
+Deterministic gates check structural constraints while model judges evaluate semantic criteria, filtering candidates and recording rejection reasons at each stage:
+
+- **Scenario:** rejects premature task or state details.
+- **Blueprint and task:** check consistency, memory dependencies, ambiguity, authority, and premature execution.
+- **Environment:** validates full server state against your seed models and SQLite constraints.
+- **Verifier:** validates completion checks and reference solutions separately before assembly.
 
 Generated prompts use short, active-voice sentences loosely inspired by Simplified Technical English. Automated gates catch many issues, but you should still [review candidates](methodology.md#review-candidates-before-benchmarking) before benchmarking.
 
@@ -556,7 +546,7 @@ Start with the CLI error and the path it reports. Keep the complete run director
 
 ### Diagnose missing candidates
 
-A successful generation exit means the pipeline finished, not that every sampled candidate produced a usable sequence. Keep console output alongside artifacts. In Bash, capture both output streams and preserve the generator's failure status:
+Because a zero exit code only means the pipeline finished—not that every sampled candidate survived—capture console output alongside artifacts in Bash using `set -o pipefail` and a fresh log filename per attempt:
 
 ```bash
 set -o pipefail
@@ -565,7 +555,7 @@ uv run --frozen nemo-memory-datasets generate \
   --model-config model-setup.yaml 2>&1 | tee first-run.log
 ```
 
-Use a new log filename for each attempt. These diagnostic paths answer different questions:
+These diagnostic paths answer different questions:
 
 | Failure | Evidence | Action |
 | --- | --- | --- |
@@ -609,10 +599,8 @@ Each stage records accepted rows, rejected rows, and criterion-level summaries u
 
 ### Resume safely
 
-Without `--resume-stage`, `--overwrite` regenerates the full run. With a resume stage, it regenerates that stage and its descendants; incompatible upstream stages can also run again. See [saved stages](#stop-resume-or-regenerate).
-
-Choose a new run name when you need to retain the previous result for comparison. Qualification and conversion have [separate overwrite scopes](evaluation.md#replace-outputs-safely).
+Choose a new `--name` whenever you want to keep a previous run for comparison. Otherwise, `--overwrite` regenerates the entire run by default, or only the target stage and its descendants (plus any incompatible upstream stages) when combined with `--resume-stage`; see [stop, resume, or regenerate](#stop-resume-or-regenerate). Qualification and conversion have [separate overwrite scopes](evaluation.md#replace-outputs-safely).
 
 ### Report a reproducible problem
 
-Include the package version, Python version, command with credentials removed, domain name, error message, and smallest input that reproduces the problem. State whether the failure occurs in generation, qualification, conversion, or Harbor execution. Review logs, metadata, and traces before sharing them. Use the support channel provided with your distribution.
+When filing an issue, include the package and Python versions, the command with credentials removed, the domain name, whether the failure occurs in generation, qualification, conversion, or Harbor execution, the error message, and the smallest reproducing input. Review logs, metadata, and traces before sharing them.

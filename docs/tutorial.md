@@ -36,15 +36,13 @@ Harbor runs the MCP server and SQL evaluator in separate containers. Build the l
 uv build --wheel --out-dir dist
 ```
 
-Pass that wheel to `qualify` or `convert` with `--wheel`. The bundled example uses `WheelBuild(distribution="nemo-memory-datasets")`. A custom domain in a separate package supplies its own runtime wheel alongside the library wheel; see [runtime packaging](evaluation.md#python-api-and-custom-runtimes).
-
-See [qualification](evaluation.md#candidate-qualification) for judge and Docker requirements, and [Harbor conversion](evaluation.md#python-api-and-custom-runtimes) for runtime packaging. Keep the domain and package versions consistent across generation, qualification, and conversion.
+Pass that wheel to `qualify` or `convert` with `--wheel`, keeping the domain and package versions consistent across all three commands. The bundled example uses `WheelBuild(distribution="nemo-memory-datasets")`; a custom domain in a separate package supplies its own runtime wheel alongside the library wheel (see [runtime packaging](evaluation.md#python-api-and-custom-runtimes)).
 
 ## Qualify and convert the example
 
-Qualification requires Docker Engine, Compose, and buildx. Configure `judge-setup.yaml` using [model setup](generation.md#model-configuration) with an OpenAI-compatible response judge and export its credential variable (this is separate from `model-setup.yaml`). You can omit `--judge-model-config` only if every candidate uses SQL-only checks.
+Qualification requires Docker Engine (with Compose and buildx) and an OpenAI-compatible response judge configured in `judge-setup.yaml` (see [configure the response judge](evaluation.md#configure-the-response-judge)).
 
-Run from the repository root:
+Run from the repository root, replacing `<version>` with the version of the wheel built in `dist/`:
 
 ```bash
 uv run --frozen nemo-memory-datasets qualify \
@@ -55,9 +53,9 @@ uv run --frozen nemo-memory-datasets qualify \
   --judge-model-config judge-setup.yaml
 ```
 
-Use wheel filenames matching your checkout's versions. Success writes accepted candidates to `artifacts/alien-greenhouse-qualified/dataset/`. If qualification fails or accepts nothing, inspect its evidence before continuing; see [qualification results](evaluation.md#candidate-qualification).
+A passing run writes accepted candidates to `artifacts/alien-greenhouse-qualified/dataset/`. If qualification fails or accepts nothing, inspect its evidence before continuing (see [qualification results](evaluation.md#read-the-result)).
 
-Convert the accepted candidates:
+Convert the accepted candidates into a Harbor bundle:
 
 ```bash
 uv run --frozen nemo-memory-datasets convert \
@@ -68,9 +66,7 @@ uv run --frozen nemo-memory-datasets convert \
   --wheel dist/nemo_memory_datasets-<version>-py3-none-any.whl
 ```
 
-Conversion writes `dataset.toml` and one task directory per accepted sequence under `harbor-datasets/example/alien-greenhouse/`. It packages the tasks without running or publishing them. Follow [Run an agent](evaluation.md#run-an-agent) with this output path when ready to evaluate an agent.
-
-Use a new output directory for another run, or follow the guides' explicit overwrite instructions.
+Conversion writes `dataset.toml` and one task directory per accepted sequence under `harbor-datasets/example/alien-greenhouse/`. Follow [Run an agent](evaluation.md#run-an-agent) with this output path when you're ready to evaluate an agent, and use a new output directory—or see [replace outputs safely](evaluation.md#replace-outputs-safely)—before re-running.
 
 ## Key concepts
 
@@ -109,11 +105,15 @@ The shared pipeline samples `memory_dependency_source`. Use separate episodes to
 | `interaction_derived_insight` | “Compare dim and bright treatments on the experimental plants and explain what changes as they grow.” | “Plant the stored Vela seed C1 and grow it to bloom without damage using what you learned.” | A species-and-stage rule derived from treatment outcomes. |
 | `multi_step_environment_reconstruction` | Experiments leave several plants with different stages, light settings, and damage. | “Determine the treatment for C1 from the experimental plants, then grow it to bloom.” | A conclusion that combines current evidence and, when needed, fresh experiments. Remembering the earlier synthesis can avoid repeating that work. |
 
-Agents receive treatment outcomes from `advance_time` as actions occur. They must retain earlier feedback themselves; no MCP tool retrieves past observations. Observation rows remain private evidence for SQL checks. For user choices, leave future candidates in storage until the choice is applied rather than writing it into visible state where a simple lookup could recover it. For inferred rules, supply fresh targets so the agent has to apply earlier findings to new plants. Fresh-context agents may repeat feasible experiments, so compare that cost with reuse of remembered rules.
+Each source relies on how the greenhouse tools expose or withhold state across sessions:
+
+- **Observations:** `advance_time` returns treatment outcomes as actions occur, while observation rows stay private to SQL checks so no MCP tool replays past experiments.
+- **User choices:** Future candidates remain in storage until the later session applies the choice, rather than writing the choice into visible state where a lookup could recover it.
+- **Inferred rules:** Later requests supply fresh target plants so the agent applies earlier findings to new specimens—fresh-context agents can still repeat feasible experiments, making reuse measurable against that fallback cost.
 
 ### Define and register the domain
 
-Read the complete [domain definition](../src/nemo_memory_datasets/domains/example/alien_greenhouse/domain.py). It declares `greenhouse_domain`. The [default registry](../src/nemo_memory_datasets/registry.py) makes it available through `--domain alien-greenhouse`. Python callers can pass the domain directly to `GenerationConfig` or `convert_dataset`.
+The [domain definition](../src/nemo_memory_datasets/domains/example/alien_greenhouse/domain.py) declares `greenhouse_domain`, which the [default registry](../src/nemo_memory_datasets/registry.py) exposes as `--domain alien-greenhouse` (Python callers can also pass it directly to `GenerationConfig` or `convert_dataset`):
 
 | Field | Responsibility |
 | --- | --- |
@@ -128,13 +128,13 @@ Read the complete [domain definition](../src/nemo_memory_datasets/domains/exampl
 
 The example adds one category sampler named `scenario_purpose`, with values `research_trial` and `display_preparation`. The scenario prompt references `{{ scenario_purpose }}` and uses a Jinja conditional to describe the selected purpose. A research trial focuses on comparing treatments and applying findings to fresh specimens; display preparation focuses on investigating with spare plants before growing selected display plants. Both use the same tools and growth rules.
 
-This demonstrates how an author can vary the reason for a task while reusing an environment. The shared pipeline already supplies dependency source, stressor, and session count. Add columns for distinct domain choices and use them in the prompt. See [generation concepts](generation.md#generation-stages) and [seed inputs](generation.md#seed-inputs).
+Because the shared pipeline already supplies dependency source, stressor, and session count, you only need to add `input_columns` for distinct domain choices and reference them in your prompt (see [generation stages](generation.md#generation-stages) and [seed inputs](generation.md#seed-inputs)).
 
 ### Expose facts to completion checks
 
 Completion checks often need to verify higher-level domain concepts and relationships that span multiple tables. Repeating those joins, filters, and edge cases in every SQL check makes evaluation code harder to write and introduces subtle inconsistencies across tasks. A verifier view packages a reusable domain fact as a SQLite view over your store's tables, giving generated and hand-authored checks a shared, consistent vocabulary instead of re-deriving the same logic each time.
 
-In this tutorial, `GreenhouseStore.verifier_views` registers the `blooming_plants` SQLite view. The view joins `plants` to `species` and returns `plant_id`, `name`, `species_name`, and `damage` for current blooms. It includes blooms with damage and contains no treatment history. A completion check selects the requested plant and adds a damage limit only when the user requested one.
+In this tutorial, `GreenhouseStore.verifier_views` registers the `blooming_plants` SQLite view, which joins `plants` to `species` and returns `plant_id`, `name`, `species_name`, and `damage` for current blooms (including damaged ones, without treatment history). Each completion check then selects the requested plant and adds a damage limit only when the user asked for one.
 
 For the request "Grow C1 to bloom without damage," a verifier can use this query:
 
@@ -148,17 +148,17 @@ SELECT EXISTS (
 
 The query returns `1` when C1 is blooming with zero damage, and `0` otherwise. For a bloom-only request, omit `AND damage = 0`; for species-level checks, filter directly on `species_name` without repeating the join to `species`.
 
-The store supplies the view description and SQL to verifier generation through `McpServerDefinition.verifier_schema`. The evaluated agent cannot query the view through MCP. Run the [model-free walkthrough](../examples/alien-greenhouse/README.md#try-the-tools-without-a-model) to inspect its rows and check that C1 bloomed without damage. See [reusable facts for SQL checks](domains.md#reusable-facts-for-sql-checks) for the definition and snapshot behavior.
+`McpServerDefinition.verifier_schema` supplies the view description and SQL to verifier generation, while evaluated agents cannot query the view through MCP. Run the [model-free walkthrough](../examples/alien-greenhouse/README.md#try-the-tools-without-a-model) to inspect its rows and check that C1 bloomed without damage, or see [reusable facts for SQL checks](domains.md#reusable-facts-for-sql-checks) for the full contract.
 
 ### Package your own domain
 
-You can define a domain in a separate Python package using the same public interfaces. Register its definition in a `DomainRegistry`, install the package, and pass `--domain-module your_domains.registry:DOMAIN_REGISTRY` to the CLI. This imports Python code, so use a trusted package. See the [domain contract](domains.md#domain-contract) and [runtime packaging](evaluation.md#python-api-and-custom-runtimes).
+You can define a domain in a separate Python package using the same public interfaces: register its definition in a `DomainRegistry`, install the package, and pass `--domain-module your_domains.registry:DOMAIN_REGISTRY` to the CLI (since this imports Python code, only load trusted packages). See the [domain contract](domains.md#domain-contract) and [runtime packaging](evaluation.md#python-api-and-custom-runtimes).
 
 ### Separate private guidance from public evidence
 
-`environment_rules` lets a domain author explain how the environment operates upfront during generation. This context helps the pipeline construct tasks consistent with the runtime. In the greenhouse, it describes growth transitions, damage, and the fixed species requirements.
+`environment_rules` lets you explain how the environment operates up front during generation—in the greenhouse, growth transitions, damage, and fixed species requirements—so the pipeline constructs tasks consistent with the runtime.
 
-`environment_dynamics_hint` injects relevant information from generated tool state into downstream generation and verification. The greenhouse uses it to associate each generated species name with its actual requirements:
+`environment_dynamics_hint` injects details from generated tool state into downstream generation and verification. The greenhouse uses it to associate each generated species name with its actual requirements:
 
 ```jinja
 {% for species in tool_state['greenhouse']['species'] %}
@@ -166,9 +166,7 @@ You can define a domain in a separate Python package using the same public inter
 {% endfor %}
 ```
 
-Both fields are private to generation and verification; the evaluated agent never sees them. Put goals and constraints in user requests, general rules in tool descriptions, and outcomes for each clock step in tool results—never the hidden species rules or advice that gives them away. Use neutral plant and species names so identifiers do not leak hints either.
-
-In the greenhouse, damage rules are public in the tool descriptions while the species-to-light mapping stays hidden. You can see the full rule table as the domain author. The agent infers the mapping from immediate treatment feedback and retains the learned rule across sessions.
+Both fields are private to generation and verification; the evaluated agent never sees them. Put goals and constraints in user requests, general rules (such as damage mechanics) in tool descriptions, and per-step outcomes in tool results—never the hidden species-to-light mapping or hints that give it away, and use neutral plant and species names so identifiers don't leak clues either. That way, the agent has to infer the mapping from treatment feedback and remember it across sessions.
 
 ### Construct and persist state
 
@@ -186,6 +184,6 @@ Generation supplies content, finalization derives IDs and references, and the st
 
 `verifier_generation_hint` tells the pipeline which outcomes matter, how to find the right records, and what alternative solutions should still pass.
 
-For the greenhouse, checks look up plants by name and verify the requested growth stage, adding a damage check only when the user asks for a damage limit. Check preserved plants alongside the main goal (for example, that a reserved seed is still `stored` while the chosen plant reached `bloom`), and avoid penalizing different treatment sequences or final light settings that still satisfy the request. When the user asks for an explanation, the hint notes that a single right treatment only proves one stage, while comparing observations across stages establishes the full rule.
+For the greenhouse, checks look up plants by name and verify the requested growth stage, adding a damage check only when the user asks for a damage limit. Check preserved plants alongside the main goal (for example, that a reserved seed is still `stored` while the chosen plant reached `bloom`), and avoid penalizing different treatment sequences or final light settings that still satisfy the request. When the user asks for an explanation, the hint notes that a single right treatment only proves one stage, while comparing observations across stages proves the full rule.
 
 The integration tests verify the greenhouse rules, state persistence, SQL checks, and MCP server behavior. When authoring your own domain, review generated requests and checks together to catch missing evidence, answer leaks, or overly rigid grading.

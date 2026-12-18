@@ -42,3 +42,6 @@ navigation:
           - page: Develop the package
             path: ./development.md
             slug: development
+          - page: Documentation style guide
+            path: ./style-guide.md
+            slug: style-guide

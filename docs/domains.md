@@ -33,11 +33,11 @@ Each `McpServerDefinition` connects the server, its generation model, and its ru
 
 All three support Data Designer Jinja templates. The [greenhouse definition](../src/nemo_memory_datasets/domains/example/alien_greenhouse/domain.py) describes its transitions in `environment_rules` and reads each generated species' requirements in `environment_dynamics_hint`; see the [quickstart tutorial](tutorial.md#separate-private-guidance-from-public-evidence) for the full public/private boundary.
 
-For a domain with a simulated calendar, sample the initial business date as a domain input. Use the sampled date in the scenario prompt and initial-state guidance. Use the same value to set the calendar during [seed finalization](#generation-and-deterministic-finalization). Define which tool actions advance the date.
+For a domain with a simulated calendar, sample the initial business date as a domain input, reference it in your scenario prompt and initial-state guidance, use the same value to initialize the calendar during [seed finalization](#generation-and-deterministic-finalization), and specify which tool actions advance the date.
 
 Keep hidden rules, exceptions, and answer hints out of public requests (legitimate user choices belong in the step that introduces them). Because the automated disclosure gate catches many leaks but not all of them, inspect generated prompts, tool outputs, and error messages yourself.
 
-The shared workflow runs `scenario -> blueprint -> task -> environment -> verifier` with one `dataset_task` column, so initial-state generation sees the finished task, while `environment_rules` runs before state exists and `environment_dynamics_hint` runs afterward. Regenerate downstream stages whenever you change state or guidance, and verify that the agent can actually infer any private rule from public tool calls.
+Because the shared workflow runs `scenario -> blueprint -> task -> environment -> verifier` with one `dataset_task` column, initial-state generation sees the finished task, while `environment_rules` runs before state exists and `environment_dynamics_hint` runs afterward. Regenerate downstream stages whenever you change state or guidance, and confirm that the agent can infer every private rule from public tool calls.
 
 ## SQLite state stores
 
@@ -66,25 +66,25 @@ Reuse a single Pydantic or SQLModel class whenever its fields fit more than one 
 | Final seed | Contain one `list[Table]` field for every table | `<Domain>Seed(SqliteSeed)` |
 | Tool response | Expose a projection or composed result | `<Entity>Result` when its shape differs; otherwise reuse the content shape or serialize a row |
 
-Put a fresh `metadata = MetaData()` and shared validation configuration on a non-table `<Domain>Model(SQLModel)` base. All that domain's tables inherit it; separately imported domains can then reuse table names. Use shared non-table bases for fields reused by generation, tables, or results. Inherit from those bases, rather than subclassing an already mapped table. Add only the model roles that have a distinct purpose.
+Define a non-table `<Domain>Model(SQLModel)` base with its own `metadata = MetaData()` and shared validation settings so all tables in your domain inherit it and separately imported domains can safely reuse table names. When generation models, tables, or tool results share fields, inherit from shared non-table base classes rather than subclassing a mapped table, and only add model roles that serve a distinct purpose.
 
-Use Pydantic `Field` for content and collection validation and SQLModel `Field as ColumnField` for database columns. For a `Literal` stored as text, use `ColumnField(sa_type=String)` and a SQL `CheckConstraint` for allowed values. Pydantic validates input fields; SQL constraints enforce database invariants during seed validation and runtime writes.
+Use Pydantic `Field` for content and collection validation and SQLModel `Field as ColumnField` for database columns (storing a `Literal` as text with `ColumnField(sa_type=String)` plus a SQL `CheckConstraint` for allowed values). Pydantic validates input fields, while SQL constraints enforce database invariants during seed validation and runtime writes.
 
 ### Generation and deterministic finalization
 
-The environment stage uses the registered `generation_model` to validate model output. When the generation model and the store's seed model differ, the stage calls the seed model's `from_generated(generated)` method to build the seed.
+The environment stage validates model output with your registered `generation_model`; whenever that differs from the store's seed model, it calls the seed model's `from_generated(generated)` method to build the seed:
 
-- Ask Data Designer for semantic content, memberships, and temporary reference labels when objects must refer to one another. Preserve meaningful business identifiers already established by the task; derive opaque database IDs.
+- Ask Data Designer for semantic content, memberships, and temporary reference labels when objects must refer to one another. Preserve meaningful business identifiers already named in the task; derive opaque database IDs.
 - Never put derived UUIDs, URIs, relationship rows, positions, hashes, storage paths, or runtime timestamps in the generation schema. Construct them deterministically in `from_generated`; use supplied task context instead of the wall clock.
 - Keep the transition pure: normalize values, resolve references, and build rows without mutating the input or performing the agent's task.
 - Reject ambiguous IDs, unknown references, and conflicting choices with an actionable `ValueError`. The existing correction loop retries the candidate. Do not silently invent or discard semantic choices to make a seed valid.
 - Persist ordering only when it has domain meaning. Derive playlist positions by enumerating ordered members; sort unordered results by stable keys in SQL.
 
-Before accepting a candidate, the environment stage calls `Store.validate_seed(seed)` in its finalizer. The store calls `materialize()` to check SQL constraints in a temporary database. It removes the database on success or failure. Constraint violations become `ValueError` feedback for the correction loop. Filesystem and database operational errors propagate. Keep this I/O out of `from_generated` and Pydantic validators.
+Before accepting a candidate, the environment stage's finalizer calls `Store.validate_seed(seed)`, which runs `materialize()` against a temporary SQLite database (removed on success or failure) to check SQL constraints. Constraint violations turn into `ValueError` feedback for the correction loop while filesystem and database errors propagate—keep this I/O out of `from_generated` and Pydantic validators.
 
-The exported `tool_state` is the finalized seed; its live database is created when the environment starts. If all seed fields are appropriate model inputs, omit `generation_model` and use the seed directly; a second identity model adds no value. As soon as fields need derivation, introduce the explicit generation boundary rather than asking the model to fill them.
+The exported `tool_state` is the finalized seed, and its live database is created when the environment starts. If all seed fields are already suitable model inputs, omit `generation_model` and use the seed directly; add a separate generation model as soon as any fields need deterministic derivation.
 
-Use `McpServerDefinition.seed_finalizer_columns` to list the row columns that `from_generated` needs. The environment stage reads those columns even when no prompt references them. Each column name becomes a keyword argument, and its value comes from the current row.
+When `from_generated` needs extra row columns, list them in `McpServerDefinition.seed_finalizer_columns` so the environment stage passes each column name and row value as a keyword argument even if no prompt references it.
 
 To extend [Alien Greenhouse](tutorial.md#construct-and-persist-state) with a sampled starting tick, add an `initial_tick` input column and let the seed's `from_generated` method accept it as a keyword argument. Use that value to set the greenhouse clock.
 
@@ -121,7 +121,7 @@ Keep meaningful business identifiers (such as ticket numbers or SKUs) in your ge
 - `GreenhouseStore` lists plants, changes light, advances the shared greenhouse clock, and reads observations. Growth and observation recording occur in the same transaction.
 - `GreenhouseServer` exposes public operations while keeping the species requirements private.
 
-Tool registration must be independent of runtime state. Register bound server methods; tool discovery uses an unavailable store and rejects access to it. The server delegates to store methods only when tools execute. Its [domain definition](../src/nemo_memory_datasets/domains/example/alien_greenhouse/domain.py) connects the server, generation model, and runtime distribution. Server modules must not import domain or Data Designer configuration.
+Keep tool registration independent of runtime state by registering bound server methods and delegating to `self.store` only when tools execute, because tool discovery runs against an unavailable store that rejects access. Connect the server, generation model, and runtime distribution in your [domain definition](../src/nemo_memory_datasets/domains/example/alien_greenhouse/domain.py), and never import domain or Data Designer configuration from a server module.
 
 #### Check agent visibility
 
@@ -129,23 +129,26 @@ To make hidden environment rules discoverable without leaking them, your tools m
 
 ### Store and runtime ownership
 
-Subclass `SqliteStateStore[YourSeed]` directly. `seed_model` is inferred from the type argument and inherited by ordinary subclasses; no repeated assignment is needed. Subclass `StatefulMcpServer[YourStore]` in turn: it infers `store_type` and types `self.store` as `YourStore`. Domains supply tables, a seed, and business operations. The shared store owns schema creation, row validation, insertion, sessions, and atomic publication. It does not need domain-specific setup or insertion hooks.
+Subclass `SqliteStateStore[YourSeed]` directly and `StatefulMcpServer[YourStore]` in turn—both infer `seed_model` and `store_type` from the type argument (and type `self.store` as `YourStore`) with no repeated boilerplate. Your domain supplies the tables, seed model, and business operations, while the shared store handles schema creation, row validation, insertion, sessions, and atomic publication without needing custom setup hooks.
 
-Our seed format requires one `list[Table]` field per table, including initially empty tables declared with `Field(default_factory=list)`. Keeping all tables in one domain metadata and requiring every foreign-key target in the seed are also project conventions; SQLModel itself does not require this seed layout. Use explicit foreign-key IDs, including compound constraints for relationships such as company eligibility. Foreign keys must target tables in the seed. `materialize(path, seed)` defers foreign keys, inserts all rows in one transaction, and checks them before publishing, permitting cyclic references. Invalid input leaves an existing destination untouched.
+Each seed follows two project conventions beyond plain SQLModel: declare one `list[Table]` field per table (using `Field(default_factory=list)` for initially empty tables) in a single domain metadata, and keep every foreign-key target inside the seed (using explicit foreign-key IDs, including compound constraints where needed). Because `materialize(path, seed)` defers foreign keys, inserts all rows in one transaction, and checks constraints before publishing, cyclic references work and invalid input leaves any existing destination untouched.
 
-Constructing `YourSeed(...)` validates both its collections and their rows via the inherited `SqliteSeed` validator, which calls `Row.model_validate(...)`. A plain Pydantic `BaseModel` containing `list[Table]` validates the collection but SQLModel table rows skip Pydantic field constraints without that explicit call. Table construction and database insertion also skip those field checks. Build rows directly in `from_generated` and let the seed validate them; no intermediate `model_dump()` or per-row validation call is needed there.
+Constructing `YourSeed(...)` validates both its collections and every row via the inherited `SqliteSeed` validator, which runs `Row.model_validate(...)`—something plain `BaseModel` containers, table constructors, and database inserts skip on SQLModel table rows. Build rows directly in `from_generated` and let the seed validate them without redundant `model_dump()` or per-row validation calls; call `Row.model_validate(...)` explicitly only for tool-created rows that need Pydantic field checks, and rely on SQL constraints to enforce invariants on every write and update.
 
-Use `Row.model_validate(...)` for tool-created rows when field validation is required. SQL constraints still need to enforce invariants on every write, including updates of existing rows.
+<Note>
 
-> **SQLite best practices:** Use `session()` for read-only queries and one `transaction()` per business action (let the context manager handle commit and rollback, calling `flush()` only when a later write needs pending values). Filter, join, sort, and limit in SQL with bound parameters, serialize tool responses before the session closes, and never retain ORM objects across tool calls. Keep seed rows flat with explicit foreign keys; if you use SQLModel `Relationship` attributes for runtime navigation, load them eagerly inside the session (`lazy="joined"` with `.unique()`, or `lazy="selectin"`).
+**SQLite best practices:** Use `session()` for read-only queries and one `transaction()` per business action (let the context manager handle commit and rollback, calling `flush()` only when a later write needs pending values). Filter, join, sort, and limit in SQL with bound parameters, serialize tool responses before the session closes, and never retain ORM objects across tool calls. Keep seed rows flat with explicit foreign keys; if you use SQLModel `Relationship` attributes for runtime navigation, load them eagerly inside the session (`lazy="joined"` with `.unique()`, or `lazy="selectin"`).
 
-`load(path)` opens an existing database and checks SQLite integrity and foreign keys. These are shared-store startup checks, not SQLModel requirements. Package the seed with matching server code; schema compatibility is the caller's responsibility.
+</Note>
 
-`materialize()` uses the domain's SQLModel metadata and `create_all()` to create tables, constraints, and indexes. `schema_sql()` renders table definitions for prompts that generate SQL outcome checks, using SQLAlchemy's public `CreateTable` compiler. Those definitions expose columns, keys, and constraints to generation; they are not the database creation path.
+`load(path)` opens an existing database and runs shared-store integrity and foreign-key checks at startup—package seeds with matching server code, since schema compatibility is your responsibility. `materialize()` creates tables, constraints, and indexes via SQLModel metadata (`create_all()`), whereas `schema_sql()` uses SQLAlchemy's `CreateTable` compiler solely to render columns, keys, and constraints into SQL-check generation prompts.
 
-Harbor copies the seed for each trial, keeps live state across steps, and collects committed SQLite backups for the separate verifier. Tools expose business actions; the harness owns database paths and snapshot operations.
+Harbor copies the seed for each trial, preserves live state across steps, and collects committed SQLite backups for the separate verifier, so your tools only expose business actions while the harness owns database paths and snapshots. When designing what goes into tool state:
 
-Keep private user instructions out of tool records when the intended dependency requires them to be unavailable later. For reconstruction tasks, retain the operational evidence and inspect the easiest valid recovery route. Private backend rules can be stored without exposing them through agent tools. Seed prerequisites without already satisfying requested outcomes. Use SQL outcome predicates and `before` snapshot comparisons for preservation, rather than comparing entire database files.
+- Keep private user instructions out of tool records when the dependency relies on them being unavailable later.
+- Keep normal operational evidence intact for reconstruction tasks, and check the easiest valid recovery route.
+- Store private backend rules in tables that agent tools don't expose.
+- Seed prerequisites without already satisfying the requested outcomes, and prefer SQL outcome predicates and `before` snapshot comparisons over whole-database equality.
 
 ### Reusable facts for SQL checks
 
@@ -174,15 +177,19 @@ class GreenhouseStore(SqliteStateStore[GreenhouseSeed]):
 
 Read the [complete store implementation](../src/nemo_memory_datasets/domains/example/alien_greenhouse/tool_servers/server.py), or run the [model-free walkthrough](../examples/alien-greenhouse/README.md#try-the-tools-without-a-model) to inspect the view and evaluate a completion check.
 
-A view name uses ASCII letters, digits, and underscores, starts with a letter or underscore, and cannot conflict with table names, other view names, or SQLite's reserved names. Descriptions and queries must be nonempty. `materialize()` creates all views before validating their references, so views can refer to one another in either declaration order. Invalid definitions fail before an existing database is replaced.
+View names must start with an ASCII letter or underscore, contain only ASCII letters, digits, and underscores, and avoid conflicts with table names, other views, or reserved SQLite names; both descriptions and queries must be nonempty. Because `materialize()` creates all views before validating their references, views can reference each other in any declaration order, and invalid definitions fail before replacing an existing database.
 
-`schema_sql()` includes descriptions as SQL comments and `CREATE VIEW` definitions after the tables. `McpServerDefinition.verifier_schema` supplies them to check generation. Keep descriptions clear about current state, exclusions, and historical limits. Views read current records without separate updates; seeds and SQLite backups preserve their definitions. A check can query final state or `before.<view_name>`; references inside a before-state view resolve against that snapshot. The bounded, read-only evaluator applies to both.
+`schema_sql()` appends view descriptions as SQL comments alongside `CREATE VIEW` definitions, which `McpServerDefinition.verifier_schema` passes to check generation—keep descriptions explicit about current state, exclusions, and missing history. Because views read live records and are preserved in seeds and SQLite backups, checks can query either final state or `before.<view_name>` (where references resolve against the earlier snapshot) through the same read-only evaluator.
 
 Views are only visible during generation and task verification; agents cannot see how views are defined or query against them. Expose business tools for agent access instead, and let each task's SQL checks decide whether the facts returned by a view satisfy the user's request.
 
 ### Evidence before finishing
 
-Exercise generation validation through finalization and materialization, then a real read and mutation on a reloaded store. Verify deterministic derived values, reference errors, and the domain's important transaction constraints. Check that `Server.list_tool_specs()` works without loading state. For a new server, also exercise its MCP transport and normal Harbor conversion. Shared tests already cover generic rollback, concurrency, schema isolation, and WAL snapshots; domain tests should focus on business behavior. Inspect the actual generation JSON schema to ensure every requested field belongs to the generator.
+Before wrapping up a new or updated domain, focus your tests on domain business behavior (shared tests already cover generic rollback, concurrency, schema isolation, and WAL snapshots):
+
+- **Seed lifecycle:** Exercise generation validation through `from_generated` and `materialize()`, then run real reads and mutations against a reloaded store.
+- **Invariants and errors:** Verify deterministic derived values, invalid reference errors, and key transaction constraints.
+- **Server boundaries:** Confirm `Server.list_tool_specs()` works without loading state, inspect the generated JSON schema so every requested field belongs to the generator, and—for a new server—test its MCP transport and Harbor conversion.
 
 See the [alien-greenhouse integration tests](../tests/integration/test_alien_greenhouse_example.py) for a worked example (`uv run --frozen pytest tests/integration/test_alien_greenhouse_example.py` after [installing development dependencies](development.md#run-tests)), and review generated candidates separately using the [candidate review checklist](methodology.md#review-candidates-before-benchmarking).
 
