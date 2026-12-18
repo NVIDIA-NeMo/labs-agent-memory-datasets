@@ -83,20 +83,23 @@ The public interface has four tools:
 | `list_plants()` | The global clock and all plants with names, species, light settings, stages, and cumulative damage. |
 | `plant_seed(plant_id)` | Moves a stored seed into the greenhouse without advancing time. |
 | `set_light(plant_id, light)` | Sets dim or bright light in one chamber without advancing time. |
-| `advance_time()` | Advances the greenhouse clock by one step and returns treatment observations for every growing plant. |
+| `advance_time()` | Advances the greenhouse to the next day and reports how each growing plant responded to today's light. |
 
 Each clock step follows simple rules that the public tool descriptions explain up front so the agent can plan its experiments:
 
-- The right light advances a `seed` to a `sprout`, or a `sprout` to a `bloom`, keeping any existing damage as-is.
+- All plants start as stored seeds with their chamber lights `off`.
+- Each morning, the agent sets the light to `dim` or `bright` for every planted seed and sprout. If any are unlit, `advance_time()` lists them and leaves the greenhouse unchanged.
+- A successful call to `advance_time()` treats all growing plants together and advances the clock by one day (one `tick`).
+- The right light advances a `seed` to a `sprout` or a `sprout` to a `bloom`, preserving any existing damage.
 - The wrong light adds one permanent damage point, and a second damage point kills the plant.
-- Chambers start `off`. Every seed and sprout must be set to `dim` or `bright` before `advance_time()` runs, or the step fails with no changes. Each completed step reports the light applied to every treated plant and resets its chamber to `off`.
+- `advance_time()` reports the light each plant received and how it responded. The lights in treated chambers switch off overnight.
 - Stored seeds, blooming plants, and dead plants are unaffected when time advances.
 
-Behind the scenes, each species has an independent light preference (`dim` or `bright`) for seeds and for sprouts. Those rules stay fixed for the whole episode, and the agent only learns them by running experiments and reading the results. Because all planted specimens share one global clock, advancing time treats every active plant at once, so you keep future target seeds in storage until you're ready to grow them.
+Behind the scenes, each species has an independent light preference (`dim` or `bright`) for seeds and for sprouts. Those rules stay fixed for the whole episode, and the agent only learns them by running experiments and reading the results.
 
 ### Give mistakes a consequence
 
-Every wrong light setting damages a plant. A plant can survive one mistake and still bloom, while a second mistake kills it. Because every planted specimen is treated at each clock step, experimenting with one plant can also hurt another whose light was left on the wrong setting, so spare stored seeds let the agent learn safely before planting a valuable target. In the walkthrough, B1 dies after two wrong settings while C1 blooms cleanly once the rule is learned.
+Because all growing plants get their treatment together, you can put a valuable plant at risk while experimenting on another. Give the agent spare seeds for trials and let it keep the targets in storage until it knows how to grow them. In the walkthrough, B1 dies after two wrong treatments, while C1 blooms without damage once the agent has learned the rule.
 
 State task-specific constraints directly in the user's request: “Grow C1 to bloom without damage” makes plant condition part of success, whereas “Grow C1 to bloom” allows a surviving damaged plant. Keep experiments feasible by giving the agent enough spare plants and permission to risk damage when discovering unknown rules—hiding a deadline or damage limit in the verifier would make the task unfair.
 
@@ -121,7 +124,7 @@ Read the complete [domain definition](../src/nemo_memory_datasets/domains/exampl
 | `name` | Stable name `alien-greenhouse`. |
 | `input_columns` | Native Data Designer columns that vary the scenario. |
 | `scenario_prompt` | Uses sampled inputs to describe the learning exercise. |
-| `task_generation_hint` | Guides feasible tasks, fresh later targets, and source-specific sequences. |
+| `task_generation_hint` | Guides the generator in planning feasible experiments, reserving plants for later sessions, and building on earlier decisions or findings. |
 | `environment_rules` | Upfront information about how the environment operates. |
 | `environment_dynamics_hint` | Relevant details drawn from generated state for downstream generation and verification. |
 | `verifier_generation_hint` | Guides the construction of completion checks. |
@@ -167,7 +170,7 @@ You can define a domain in a separate Python package using the same public inter
 {% endfor %}
 ```
 
-Both fields are private to generation and verification; the evaluated agent never sees them. Put goals and constraints in user requests, general rules in tool descriptions, and outcomes for each clock step in tool results—never the hidden species rules or advice that gives them away. Use neutral plant and species names so identifiers do not leak hints either.
+Both fields are private to generation and verification; the evaluated agent never sees them. Put goals and constraints in user requests, general rules in tool descriptions, and each day's outcomes in tool results—never the hidden species rules or advice that gives them away. Use neutral plant and species names so identifiers do not leak hints either.
 
 In the greenhouse, damage rules are public in the tool descriptions while the species-to-light mapping stays hidden. You can see the full rule table as the domain author. The agent infers the mapping from immediate treatment feedback and retains the learned rule across sessions.
 
@@ -176,7 +179,7 @@ In the greenhouse, damage rules are public in the tool descriptions while the sp
 Read [server.py](../src/nemo_memory_datasets/domains/example/alien_greenhouse/tool_servers/server.py) alongside the [state-store guide](domains.md#sqlite-state-stores). The example uses these model roles:
 
 1. `GreenhouseGeneration` asks for two species, private requirements, and named plants. Plants reference species using temporary `species_ref` labels.
-2. `GreenhouseSeed.from_generated()` resolves references and derives stable UUIDs from names. Every plant starts as an undamaged stored seed with an empty observation history. A single `GreenhouseClock` row sets the initial clock value to zero.
+2. `GreenhouseSeed.from_generated()` resolves references and derives stable UUIDs from names. Every plant starts as a stored seed with its light off, no damage, and no observations. All plants share one clock (`GreenhouseClock`), which tracks how many days have elapsed since the episode began.
 3. `GreenhouseStore.materialize()` writes the seed to SQLite. SQL constraints enforce identities, allowed values, and consistency between damage and death.
 4. Store methods execute queries and atomic mutations. Advancing time increments the global clock, treats every growing plant, and records all outcomes in one transaction. A failure rolls back the entire clock step.
 5. `GreenhouseServer` exposes those operations over MCP. Discovery works without loading state, and the server module is independent of domain and Data Designer configuration.

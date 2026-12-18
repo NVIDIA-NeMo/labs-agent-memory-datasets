@@ -54,7 +54,6 @@ class Species(SpeciesBase, table=True):
 
 class PlantBase(GreenhouseModel):
     name: str = Field(min_length=1)
-    light: Literal["off", "dim", "bright"] = ColumnField(default="off", sa_type=String)
 
 
 class PlantGeneration(PlantBase):
@@ -83,6 +82,7 @@ class Plant(PlantBase, table=True):
     )
     id: UUID = ColumnField(primary_key=True)
     species_id: UUID = ColumnField(foreign_key="species.id")
+    light: Literal["off", "dim", "bright"] = ColumnField(default="off", sa_type=String)
     stage: Stage = ColumnField(default="stored", sa_type=String)
     damage: int = 0
 
@@ -143,7 +143,6 @@ class GreenhouseSeed(SqliteSeed):
                 Plant(
                     id=uuid5(NAMESPACE_URL, f"alien-greenhouse/plant/{plant.name}"),
                     name=plant.name,
-                    light=plant.light,
                     species_id=kind.id,
                 )
                 for plant, kind in zip(generated.plants, species)
@@ -268,19 +267,19 @@ class GreenhouseServer(StatefulMcpServer[GreenhouseStore]):
         app.add_tool(self.advance_time)
 
     def list_plants(self) -> dict:
-        """Return the global clock value and plants with IDs, names, species, light, stage, and cumulative damage."""
+        """Return the number of days elapsed (tick) and plants with IDs, names, species, light, stage, and cumulative damage."""
         return self.store.list_plants()
 
     def plant_seed(self, plant_id: UUID) -> dict:
-        """Move a stored seed into the greenhouse. Only stored seeds can be planted. This does not advance the clock. The plant receives treatment at the next clock step."""
+        """Plant a stored seed without advancing time. It will receive today's treatment when you advance to the next day."""
         return self.store.plant_seed(plant_id)
 
     def set_light(self, plant_id: UUID, light: Light) -> dict:
-        """Set one plant's chamber light to dim or bright. Chambers start off and reset to off after each treatment. This does not advance the clock."""
+        """Set one plant's chamber light to dim or bright without advancing time. All lights start off. The lights in treated chambers switch off overnight, so set the light for each growing plant every morning."""
         return self.store.set_light(plant_id, light)
 
     def advance_time(self) -> dict:
-        """Advance the global clock by one step and treat every seed and sprout with its current light. Each growing plant must be set to dim or bright first, or the call fails with no changes. Suitable light advances growth. Unsuitable light adds one permanent damage point. Two damage points kill the plant. Stored seeds, blooms, and dead plants are unchanged. Return the global clock value and observations for all treated plants. Each species has one fixed suitable light per growth stage. Treated chambers reset to off."""
+        """Apply today's light to every seed and sprout together and advance to the next day. If any growing plant's light is off, the call lists those plants and nothing changes. Each species needs either dim or bright light at each growth stage. The right light advances growth. The wrong light adds one permanent damage point, and a second point kills the plant. The lights in treated chambers switch off overnight. Stored seeds, blooms, and dead plants are unchanged. Return the number of days elapsed (tick) and today's treatment observations."""
         return self.store.advance_time()
 
 
