@@ -139,6 +139,7 @@ def _run_task(model, row, *, retries=0):
     column = stage.builder.get_column_config("dataset_task")
     row = {
         "scenario_description": "## Scenario\nTech support scenario.",
+        "memory_dependency_source": "interaction_derived_insight",
         **row,
     }
     return asyncio.run(
