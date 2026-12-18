@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { editInspector } from "./inspector";
 import { selectNativeDataset } from "./nativePicker";
 import { test, expect } from "@playwright/test";
 import fs from "node:fs/promises";
@@ -11,7 +10,7 @@ import path from "node:path";
 import { parquetFixture } from "../testParquet";
 import { demo } from "../src/demo";
 
-test("opens a run, shows recorded yields and rejected rows, and returns to its final editor", async ({
+test("opens a run on Overview, filters out discarded rows by default, and drills into rejected rows", async ({
   page,
 }, info) => {
   const root = info.outputPath("run");
@@ -19,8 +18,18 @@ test("opens a run, shows recorded yields and rejected rows, and returns to its f
   await fs.mkdir(path.join(root, "stage-2-gate/filter"), { recursive: true });
   await fs.writeFile(path.join(root, "dataset/output.json"), JSON.stringify(demo()));
   const metrics = {
-    attempt_metrics: { columns: [{ stage: "gate", column: "scenario_description", row_count: 4,
-      recorded_count: 4, total_attempts: 10, average_attempts: 2.5 }] },
+    attempt_metrics: {
+      columns: [
+        {
+          stage: "gate",
+          column: "scenario_description",
+          row_count: 4,
+          recorded_count: 4,
+          total_attempts: 10,
+          average_attempts: 2.5,
+        },
+      ],
+    },
     yield_metrics: {
       overall: { input_count: 4, forwarded_count: 1, rejected_count: 3, yield_rate: 0.25 },
       stages: [{ stage: "gate", input_count: 4, forwarded_count: 1, rejected_count: 3, yield_rate: 0.25 }],
@@ -50,39 +59,45 @@ test("opens a run, shows recorded yields and rejected rows, and returns to its f
   await page.goto("/");
   await page.getByRole("button", { name: "Open dataset", exact: true }).click();
   await selectNativeDataset(page, root);
-  await expect(page.getByRole("heading", { name: "The Atlas launch" })).toBeVisible();
-  await editInspector(page);
-  await page.getByLabel("Instruction", { exact: true }).fill("Final dataset edits stay here.");
-  await page.getByRole("tab", { name: "Generation Pipeline Details", exact: true }).click();
-  await expect(page.getByText("Overall yield: 25.0%", { exact: true })).toBeVisible();
+
+  // Run folders with metrics open on Overview
+  await expect(page.getByRole("main", { name: "Dataset overview" })).toBeVisible();
+  await expect(page.getByText("25.0% yield")).toBeVisible();
   await expect(page.getByRole("table", { name: "Stage yield" })).toContainText("gate");
   const attempts = page.getByRole("table", { name: "Average attempts per column" });
   await expect(attempts).toContainText("2.50");
   await expect(attempts).toContainText("4 / 4");
-  await page.getByText("Rejected (1)", { exact: true }).click();
-  await expect(attempts).toContainText("2.50");
+
+  const tableRows = page.getByRole("table", { name: "Dataset tasks" }).locator("tbody tr");
+  // Go to Tasks: accepted rows shown by default, discarded row hidden with chip
+  await page.getByRole("button", { name: /^Tasks/ }).click();
+  await expect(tableRows).toHaveCount(1);
+  await expect(page.getByText("1 discarded hidden")).toBeVisible();
+
+  // Open the accepted task
+  await tableRows.first().click();
+  await expect(page.getByRole("heading", { name: "The Atlas launch" })).toBeVisible();
+
+  // Return to Overview and click straight into rejected rows at `gate`
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("button", { name: "Inspect rejected rows at gate" }).click();
+  await expect(tableRows).toHaveCount(1);
+  await tableRows.first().click();
   await expect(page.getByText("A rejected scenario", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Generated scenario", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("main", { name: "Task detail" }).getByRole("heading", { name: "Generated scenario", exact: true }),
+  ).toBeVisible();
   await expect(page.locator(".scenario-markdown li")).toHaveCount(2);
   await expect(page.locator(".scenario-markdown strong")).toHaveText("Remember");
-  await expect(page.getByText("Rejected at gate", { exact: true })).toBeVisible();
+  await expect(page.getByText("Discarded at gate", { exact: false })).toBeVisible();
+
+  // Judge Feedback tab shows the failed criterion & explanation
+  await page.getByRole("tab", { name: /^Judge Feedback/ }).click();
   await expect(page.getByText("The scenario has no reusable fact.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Score: 0 · Required: 1", { exact: true })).toBeVisible();
-  await page.getByText("Successful (1)", { exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Synthesized content" })).toBeVisible();
-  await expect(page.getByText("Why this row was rejected", { exact: true })).not.toBeVisible();
-  await page.getByRole("button", { name: "Inspect rejected rows at gate" }).click();
-  await expect(page.getByText("A rejected scenario", { exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Rejection stage", exact: true })).toHaveValue("gate");
-  await page.getByRole("tab", { name: "View & Edit Dataset", exact: true }).click();
-  await editInspector(page);
-  await expect(page.getByLabel("Instruction", { exact: true })).toHaveValue("Final dataset edits stay here.");
-  expect(JSON.parse(await fs.readFile(path.join(root, "dataset/output.json"), "utf8"))).toEqual(demo());
+  await expect(page.getByText("Score: 0 (required ≥ 1)", { exact: true })).toBeVisible();
 });
 
-test("opens an unfinished run and reads its stage output without an editable final dataset", async ({
-  page,
-}, info) => {
+test("opens an unfinished run and reads its stage output", async ({ page }, info) => {
   const root = info.outputPath("partial");
   const stage = path.join(root, "stage-1-scenario/parquet-files");
   await fs.mkdir(stage, { recursive: true });
@@ -93,15 +108,60 @@ test("opens an unfinished run and reads its stage output without an editable fin
   await page.goto("/");
   await page.getByRole("button", { name: "Open dataset", exact: true }).click();
   await selectNativeDataset(page, root);
-  await expect(page.getByRole("tab", { name: "View & Edit Dataset", exact: true })).toBeDisabled();
-  await expect(page.getByText("Still generating blueprints", { exact: true })).toBeVisible();
-  await expect(page.getByText("Stage output — outcome not recorded", { exact: true })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Scenario — Not assessed", exact: true })).toBeVisible();
-  await page.getByText("Successful (0)", { exact: true }).click();
-  await expect(page.getByText("No rows match these filters.")).toBeVisible();
+  await page.getByRole("table", { name: "Dataset tasks" }).locator("tbody tr").first().click();
+  await expect(page.getByRole("heading", { name: "Still generating blueprints", exact: true })).toBeVisible();
+  await expect(page.getByText("Stage output", { exact: true })).toBeVisible();
 });
 
-test("shows separate accepted and rejected indicators on synthesized content tabs", async ({ page }) => {
+test("drills down by gate-qualified judge criteria without mixing gates or hiding downstream rejections", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator('input[type="file"]:not([webkitdirectory])').setInputFiles({
+    name: "gate-criteria.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify([
+        {
+          input_id: "row-passed-scenario-failed-blueprint",
+          scenario_description: "Passed scenario but failed blueprint",
+          scenario_semantic_quality: {
+            dependency_source_alignment: { score: 1, reasoning: "Aligned in scenario." },
+          },
+          task_blueprint_semantic_quality: {
+            dependency_source_alignment: { score: 0, reasoning: "Misaligned in blueprint." },
+          },
+          candidate_rejection_stage: "blueprint-gate",
+          candidate_rejection_reason: "Blueprint alignment failed",
+        },
+        {
+          input_id: "row-passed-both",
+          scenario_description: "Passed both gates",
+          scenario_semantic_quality: {
+            dependency_source_alignment: { score: 1, reasoning: "Aligned." },
+          },
+          task_blueprint_semantic_quality: {
+            dependency_source_alignment: { score: 1, reasoning: "Aligned." },
+          },
+        },
+      ]),
+    ),
+  });
+
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  // Click the passing Scenario criterion (2/2): includes the row rejected later at blueprint-gate!
+  await page.getByRole("button", { name: "dependency source alignment: 2/2" }).click();
+  const tableRows = page.getByRole("table", { name: "Dataset tasks" }).locator("tbody tr");
+  await expect(tableRows).toHaveCount(2);
+
+  // Return to Overview and click the failing Blueprint criterion (1/2): only matches the blueprint failure!
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("button", { name: "dependency source alignment: 1/2" }).click();
+  await expect(tableRows).toHaveCount(1);
+  await expect(tableRows.first()).toContainText("Passed scenario but failed blueprint");
+});
+
+test("shows transparent judge feedback and jumps directly to flagged task steps", async ({ page }) => {
   await page.goto("/");
   await page.locator('input[type="file"]:not([webkitdirectory])').setInputFiles({
     name: "rejected-task.json",
@@ -133,26 +193,23 @@ test("shows separate accepted and rejected indicators on synthesized content tab
       ]),
     ),
   });
-  await expect(page.getByRole("tab", { name: "Task — Rejected", exact: true })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Blueprint — Accepted", exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "Scenario — Accepted", exact: true }).click();
-  await expect(page.getByText("A scenario that passed its gate.", { exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "Task — Rejected", exact: true }).click();
-  await expect(page.getByRole("article")).toHaveCount(20);
-  await expect(page.locator(".task-step-rejected")).toHaveCount(1);
-  await expect(page.locator(".task-step-rejected")).toContainText("Step 15 · Process the new batch");
-  await expect(page.locator(".task-step-rejected")).toContainText(
-    "Grant external write access only to Partner Deliverables.",
-  );
-  await page.getByRole("button", { name: "Jump to step 15", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "A rejected task" })).toBeVisible();
+  await expect(page.locator(".step-select")).toHaveCount(20);
+  await expect(page.locator(".step-item-flagged")).toHaveCount(1);
+  await expect(page.locator(".step-item-flagged")).toContainText("Process the new batch");
+
+  await page.getByRole("tab", { name: /^Judge Feedback/ }).click();
   await expect(
-    page.getByRole("article", { name: "Step 15 · Process the new batch", exact: true }),
-  ).toBeFocused();
+    page.getByText("Step 15 restates the external write policy instead of requiring recall.", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Jump to Step 15", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Process the new batch" })).toBeVisible();
+  await expect(
+    page.getByText("Grant external write access only to Partner Deliverables.", { exact: true }),
+  ).toBeVisible();
 });
 
-test("displays blueprint briefs, follows memory dependencies, and highlights rejected briefs", async ({
-  page,
-}) => {
+test("displays blueprint-only rows with briefs, memory dependencies, and flagged steps", async ({ page }) => {
   await page.goto("/");
   await page.locator('input[type="file"]:not([webkitdirectory])').setInputFiles({
     name: "rejected-blueprint.json",
@@ -206,21 +263,16 @@ test("displays blueprint briefs, follows memory dependencies, and highlights rej
       ]),
     ),
   });
-  await page.getByRole("tab", { name: "Blueprint — Rejected", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Launch ownership", exact: true })).toBeVisible();
-  const briefs = page.getByRole("region", { name: "Blueprint steps", exact: true });
-  await expect(briefs.getByRole("article")).toHaveCount(3);
-  await expect(briefs.locator(".task-step-rejected")).toContainText("Blueprint step 3");
-  await expect(briefs.locator(".task-step-rejected")).toContainText(
-    "Step 3 names the owner instead of requiring recall.",
-  );
-  await expect(briefs.getByText("Use the earlier ownership decision.", { exact: true })).toBeVisible();
-  const dependencies = page.getByRole("region", { name: "Blueprint memory dependencies", exact: true });
-  await expect(dependencies.getByText("Maya is the launch owner.", { exact: true })).toBeVisible();
-  await dependencies.getByRole("button", { name: "Established at step 1", exact: true }).click();
-  await expect(briefs.getByRole("article", { name: "Blueprint step 1", exact: true })).toBeFocused();
-  await dependencies.getByRole("button", { name: "Recalled at step 3", exact: true }).click();
-  await expect(briefs.getByRole("article", { name: "Blueprint step 3", exact: true })).toBeFocused();
+  await expect(page.locator(".step-select")).toHaveCount(3);
+  await expect(page.locator(".step-item-flagged")).toContainText("Ask Maya to approve the launch.");
+  await page.locator(".step-select").nth(2).click();
+  await expect(
+    page.locator(".storyboard-detail").getByText("Step 3 names the owner instead of requiring recall.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Step memory flow" }).getByText("Maya is the launch owner.", { exact: true }),
+  ).toBeVisible();
 });
 
 test("displays initial state as searchable, paginated collection tables", async ({ page }) => {
@@ -249,7 +301,6 @@ test("displays initial state as searchable, paginated collection tables", async 
       ]),
     ),
   });
-  await expect(page.getByRole("tab", { name: "Initial state — Not assessed", exact: true })).toBeVisible();
   const users = page.getByRole("table", { name: "fake-documents users", exact: true });
   await expect(users.getByRole("row")).toHaveCount(26);
   await expect(users.getByRole("columnheader", { name: "note", exact: true })).toBeVisible();
@@ -267,7 +318,7 @@ test("displays initial state as searchable, paginated collection tables", async 
   await expect(documents).toContainText('"owner": "Maya"');
 });
 
-test("shows verifier checks, memory expectations, ordered oracle calls, and task context", async ({
+test("shows verifier checks, memory probes, and ordered oracle calls inside the unified step storyboard", async ({
   page,
 }) => {
   await page.goto("/");
@@ -341,40 +392,32 @@ test("shows verifier checks, memory expectations, ordered oracle calls, and task
                   response: "## Plan stored\n\n**Plan Alpha** is ready.",
                 },
               },
-              { step_id: "unknown", checks: [], memory_probes: [] },
             ],
           },
         },
       ]),
     ),
   });
-  await page.getByRole("tab", { name: "Verifier — Not assessed", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Verification plan", exact: true })).toBeVisible();
-  await expect(page.getByText("Task steps 3 have no verifier entry.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Verifier task context", exact: true })).toContainText(
-    "Store the launch decision.",
-  );
-  const checks = page.getByRole("region", { name: "Completion checks", exact: true });
-  await expect(checks).toContainText("Plan Alpha");
-  await checks.getByText("Verification details", { exact: true }).click();
-  await expect(checks).toContainText("Current instructions");
-  const memory = page.getByRole("region", { name: "Memory probes", exact: true });
-  await expect(memory).toContainText("Store this fact");
-  await expect(memory).toContainText("Maya owns the launch.");
-  await expect(page.getByRole("table", { name: "Call 2 arguments", exact: true })).toContainText("doc-1");
-  await expect(page.getByRole("heading", { name: "Plan stored", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Step 2 · Recall the plan", exact: true }).click();
-  await expect(checks.getByText("State query", { exact: true })).toBeHidden();
-  await checks.getByText("Verification details", { exact: true }).click();
-  await expect(checks.getByText("State query", { exact: true })).toBeVisible();
-  await expect(checks).toContainText("SELECT role FROM permissions");
-  await expect(checks).toContainText("Invariant");
-  await expect(checks).toContainText("Memory application");
-  await expect(memory).toContainText("Recall this fact");
-  await expect(page.getByText("Invalid argument JSON", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Unmatched · Unmatched task step", exact: true }).click();
-  await expect(checks).toContainText("No completion checks are recorded for this step.");
-  await expect(memory).toContainText("No memory probes are recorded for this step.");
+  const detail = page.locator(".storyboard-detail");
+  await expect(detail).toContainText("Store the launch decision.");
+  await expect(detail).toContainText("Plan Alpha");
+  await detail.getByText("Verification details", { exact: true }).click();
+  await expect(detail).toContainText("Current instructions");
+  await detail.getByText(/Memory probes/).click();
+  await expect(detail).toContainText("Store this fact");
+  await expect(detail).toContainText("Maya owns the launch.");
+  await detail.getByText(/Oracle reference solution/).click();
+  await expect(detail.getByText("fake-documents.set_permission", { exact: true })).toBeVisible();
+  await expect(detail).toContainText("doc-1");
+  await expect(detail.getByRole("heading", { name: "Plan stored", exact: true })).toBeVisible();
+
+  await page.locator(".step-select").nth(1).click();
+  await expect(detail.getByText("State query", { exact: true })).toBeHidden();
+  await detail.getByText("Verification details", { exact: true }).click();
+  await expect(detail.getByText("State query", { exact: true })).toBeVisible();
+  await expect(detail).toContainText("SELECT role FROM permissions");
+  await detail.getByText(/Oracle reference solution/).click();
+  await expect(detail.getByText("Invalid argument JSON", { exact: true })).toBeVisible();
 });
 
 test("opens a file using the browser native file picker fallback", async ({ page }) => {
@@ -423,8 +466,9 @@ test("explains file and folder choices and opens a complete run from help", asyn
   const choosing = page.waitForEvent("filechooser");
   await help.getByRole("button", { name: "Open run folder…", exact: true }).click();
   await (await choosing).setFiles(root);
-  await expect(page.getByRole("heading", { name: "Run opened from help", exact: true })).toBeVisible();
   await expect(help).not.toBeVisible();
-  await page.getByRole("tab", { name: "Generation Pipeline Details", exact: true }).click();
-  await expect(page.getByText("Overall yield: 50.0%", { exact: true })).toBeVisible();
+  await expect(page.getByText("50.0% yield")).toBeVisible();
+  await page.getByRole("button", { name: /^Tasks/ }).click();
+  await page.getByRole("table", { name: "Dataset tasks" }).locator("tbody tr").first().click();
+  await expect(page.getByRole("heading", { name: "Run opened from help", exact: true })).toBeVisible();
 });

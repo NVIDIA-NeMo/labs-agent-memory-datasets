@@ -4,14 +4,20 @@
  */
 
 import { test, expect } from "@playwright/test";
-import fs from "node:fs/promises";
 import { demo } from "../src/demo";
-import { editInspector } from "./inspector";
 
-test("reads runtime inputs, explicitly edits, and preserves edits when collapsing or switching views", async ({ page }) => {
+test("reads runtime inputs with progressive disclosure and blocks external markdown images", async ({
+  page,
+}) => {
+  const externalRequests: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes("example.invalid")) externalRequests.push(req.url());
+  });
   const row = demo()[0];
   const step = row.dataset_task.steps[0];
-  step.workload.user_turns = ["Confirm **Thursday**.\n\n- Contact Maya\n- Use `atlas.md`"];
+  step.workload.user_turns = [
+    "Confirm **Thursday**.\n\n- Contact Maya\n- Use `atlas.md`\n\n![Architecture diagram](https://example.invalid/pixel.png)",
+  ];
   const verifier = row.verifier!.steps.find((item) => item.step_id === step.step_id)!;
   verifier.memory_probes[0].description = "Runtime memory expectation from the verifier.";
   verifier.oracle = {
@@ -20,125 +26,168 @@ test("reads runtime inputs, explicitly edits, and preserves edits when collapsin
   };
   await page.goto("/");
   await page.locator('input[type="file"]:not([webkitdirectory])').setInputFiles({
-    name: "reading.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify([row])),
+    name: "reading.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify([row])),
   });
-  const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
-  await expect(inspector.getByRole("heading", { name: step.name })).toBeVisible();
-  await expect(inspector.locator("strong", { hasText: "Thursday" })).toBeVisible();
-  await expect(inspector.getByRole("listitem")).toHaveCount(2);
-  await expect(inspector.getByText("Runtime memory expectation from the verifier.")).toBeVisible();
-  await expect(inspector.getByRole("textbox")).toHaveCount(0);
-  await inspector.getByText("1. fake-documents.get_document", { exact: true }).click();
-  await expect(inspector.getByText('"document_id": "atlas"', { exact: false })).toBeVisible();
-  await editInspector(page);
-  await inspector.getByLabel("Instruction", { exact: true }).fill("Confirm **Friday**.");
-  await inspector.getByLabel("Checks JSON", { exact: true }).fill("[]");
-  await inspector.getByRole("button", { name: "Read view", exact: true }).click();
-  await expect(inspector.locator("strong", { hasText: "Friday" })).toBeVisible();
-  await expect(page.getByRole("toolbar", { name: "Dataset actions" }).getByRole("status")).toHaveText("Unsaved edits");
-  await expect(inspector.getByRole("status").filter({ hasText: "Checks have unapplied edits" })).toBeVisible();
-  const graph = page.locator(".react-flow");
-  const originalWidth = (await graph.boundingBox())!.width;
-  await inspector.getByRole("button", { name: "Hide Inspector", exact: true }).click();
-  await expect.poll(async () => (await graph.boundingBox())!.width).toBeGreaterThan(originalWidth + 200);
-  await inspector.getByRole("button", { name: "Show Inspector", exact: true }).click();
-  await editInspector(page);
-  await expect(inspector.getByLabel("Checks JSON", { exact: true })).toHaveValue("[]");
-  await page.getByRole("tab", { name: "Generation Pipeline Details", exact: true }).click();
-  await page.getByRole("tab", { name: "View & Edit Dataset", exact: true }).click();
-  await expect(inspector.getByLabel("Instruction", { exact: true })).toHaveValue("Confirm **Friday**.");
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download JSON", exact: true }).click();
-  const saved = JSON.parse(await fs.readFile((await (await download).path())!, "utf8"))[0];
-  expect(saved.dataset_task.steps[0].workload.user_turns).toEqual(["Confirm **Friday**."]);
-  expect(saved.blueprint).toEqual(row.blueprint);
-  expect(saved.verifier).toEqual(row.verifier);
+  const detail = page.locator(".storyboard-detail");
+  await expect(detail.getByRole("heading", { name: step.name })).toBeVisible();
+  await expect(detail.locator("strong", { hasText: "Thursday" })).toBeVisible();
+  await expect(detail.getByRole("listitem")).toHaveCount(2);
+  await expect(detail.getByRole("textbox")).toHaveCount(0);
+  await expect(detail.locator("img")).toHaveCount(0);
+  await expect(detail.getByText("[Image: Architecture diagram]")).toBeVisible();
+  expect(externalRequests).toEqual([]);
+
+  // Progressive disclosure: expand Memory probes and Oracle reference solution
+  await detail.getByText(/Memory probes/).click();
+  await expect(detail.getByText("Runtime memory expectation from the verifier.")).toBeVisible();
+  await detail.getByText(/Oracle reference solution/).click();
+  await expect(detail.getByText("fake-documents.get_document", { exact: true })).toBeVisible();
+  await expect(detail.getByText("atlas", { exact: true })).toBeVisible();
+
+  // Read-only viewer has no Edit mode switch or Save button
+  await expect(page.getByRole("switch", { name: "Edit mode" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save dataset" })).toHaveCount(0);
 });
 
-test("selecting a fact shows its text once, its establishing step, and its recall steps", async ({ page }) => {
+test("selecting a fact from the graph or keyboard-accessible dependency matrix navigates between steps", async ({
+  page,
+}) => {
   const row = demo()[0];
   const dependency = row.blueprint.dependencies[0];
   await page.goto("/");
   await page.locator('input[type="file"]:not([webkitdirectory])').setInputFiles({
-    name: "probes.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify([row])),
+    name: "probes.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify([row])),
   });
   await page.locator(`[data-id="fact:${dependency.dependency_id}"]`).click();
-  const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
-  await expect(inspector.getByText(dependency.fact, { exact: true })).toHaveCount(1);
-  await expect(inspector.getByRole("region", { name: "Established in", exact: true })).toContainText("Step 1 · Establish the release decision");
-  const recalled = inspector.getByRole("region", { name: "Recalled in", exact: true });
-  await expect(recalled.getByRole("listitem")).toHaveText(["Step 2 · Prepare the rollout", "Step 3 · Write the customer update"]);
-  await inspector.getByRole("button", { name: "Step 1 · Establish the release decision", exact: true }).click();
-  await expect(inspector.getByRole("heading", { name: "Establish the release decision", exact: true })).toBeVisible();
+  const detail = page.locator(".storyboard-detail");
+  await expect(detail.getByText(dependency.fact, { exact: true })).toHaveCount(1);
+  await expect(detail.getByRole("region", { name: "Established in", exact: true })).toContainText(
+    "Step 1 · Establish the release decision",
+  );
+  const recalled = detail.getByRole("region", { name: "Recalled in", exact: true });
+  await expect(recalled).toContainText("Step 2 · Prepare the rollout");
+  await expect(recalled).toContainText("Step 3 · Write the customer update");
+
+  await detail.getByRole("button", { name: "Step 1 · Establish the release decision", exact: true }).click();
+  await expect(detail.getByRole("heading", { name: "Establish the release decision", exact: true })).toBeVisible();
   await expect(page.locator('[data-id="step:step-1"]')).toHaveClass(/selected/);
-  await expect(page.locator('.step-item.active')).toContainText("Establish the release decision");
-  await page.locator(`[data-id="fact:${dependency.dependency_id}"]`).click();
-  await inspector.getByRole("button", { name: "Step 2 · Prepare the rollout", exact: true }).focus();
+  await expect(page.locator(".step-item.active")).toContainText("Establish the release decision");
+
+  // Switch to Dependency matrix and activate a canonical memory fact via keyboard
+  await page.getByText("Dependency matrix", { exact: true }).click();
+  const matrixButton = page
+    .getByRole("table", { name: "Memory dependency matrix" })
+    .getByRole("button", { name: dependency.fact, exact: true });
+  await matrixButton.focus();
   await page.keyboard.press("Enter");
-  await expect(inspector.getByRole("heading", { name: "Prepare the rollout", exact: true })).toBeVisible();
-  await expect(page.locator('[data-id="step:step-2"]')).toHaveClass(/selected/);
-  await expect(page.locator('.step-item.active')).toContainText("Prepare the rollout");
-  await page.locator(`[data-id="fact:${dependency.dependency_id}"]`).click();
-  await expect(inspector.getByRole("textbox")).toHaveCount(0);
-  await editInspector(page);
-  await inspector.getByLabel("3. Write the customer update", { exact: true }).uncheck();
-  await inspector.getByRole("button", { name: "Read view", exact: true }).click();
-  await expect(recalled.getByRole("listitem")).toHaveText(["Step 2 · Prepare the rollout"]);
+  await expect(detail.getByRole("region", { name: "Established in", exact: true })).toBeVisible();
 });
 
-test("completion checks and memory probes present the same content and styling in both views", async ({ page }) => {
+test("renders completion checks and memory probes with progressive disclosure in the step storyboard", async ({
+  page,
+}) => {
   const row = demo()[0];
   row.verifier!.steps[0].checks[1] = {
-    check_id: "permission", type: "tool_state", category: "memory_application",
-    description: "Document remains **read-only**.", server: "fake-documents",
-    query: "SELECT role FROM permissions", role: "invariant", weight: 2,
+    check_id: "permission",
+    type: "tool_state",
+    category: "memory_application",
+    description: "Document remains **read-only**.",
+    server: "fake-documents",
+    query: "SELECT role FROM permissions",
+    role: "invariant",
+    weight: 2,
   };
   await page.goto("/");
   await page.locator('input[type="file"]:not([webkitdirectory])').setInputFiles({
-    name: "shared-details.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify([row])),
+    name: "shared-details.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify([row])),
   });
-  const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
-  await expect(inspector.getByText("Document remains", { exact: false })).toBeVisible();
-  await expect(inspector.getByText("State query", { exact: true })).toBeHidden();
-  for (const toggle of await inspector.getByText("Verification details", { exact: true }).all()) await toggle.click();
-  await expect(inspector.getByText("State query", { exact: true })).toBeVisible();
-  const settings = inspector.locator('.completion-check').nth(1).locator('dl');
+  const detail = page.locator(".storyboard-detail");
+  await expect(detail.getByText("Document remains", { exact: false })).toBeVisible();
+  await expect(detail.getByText("State query", { exact: true })).toBeHidden();
+  for (const toggle of await detail.getByText("Verification details", { exact: true }).all()) {
+    await toggle.click();
+  }
+  await expect(detail.getByText("State query", { exact: true })).toBeVisible();
+  const settings = detail.locator(".completion-check").nth(1).locator("dl");
   await expect(settings).toContainText("Verification method");
   await expect(settings).toContainText("Tool state");
   await expect(settings).toContainText("Scoring group");
   await expect(settings).toContainText("Memory application");
   await expect(settings).toContainText("Requirement");
   await expect(settings).toContainText("Invariant");
-  await expect(inspector.getByText("Expected response detail", { exact: true })).toBeVisible();
-  const presentation = async (selector: string) => page.locator(selector).evaluateAll((cards) => cards.map((card) => {
-    const style = getComputedStyle(card);
-    return {
-      text: (card.textContent ?? "").replace(/\s+/g, " ").trim(),
-      fontSize: style.fontSize, lineHeight: style.lineHeight,
-      padding: style.padding, border: style.borderColor,
-      badges: Array.from(card.querySelectorAll('.mantine-Badge-root')).map((badge) => {
-        const style = getComputedStyle(badge);
-        return { color: style.color, background: style.backgroundColor };
-      }),
-    };
-  }));
-  const checks = await presentation('.inspector .completion-check');
-  const probes = await presentation('.inspector .memory-probe');
-  expect(checks).toHaveLength(2);
-  expect(probes).toHaveLength(2);
-  await page.getByRole("tab", { name: "Generation Pipeline Details", exact: true }).click();
-  await page.getByRole("tab", { name: /^Verifier —/ }).click();
-  const details = page.getByRole("region", { name: "Verifier step details", exact: true });
-  await expect(details.getByText("State query", { exact: true })).toBeHidden();
-  for (const toggle of await details.getByText("Verification details", { exact: true }).all()) await toggle.click();
-  await expect(details.getByText("State query", { exact: true })).toBeVisible();
-  expect(await presentation('.verifier-layout .completion-check')).toEqual(checks);
-  expect(await presentation('.verifier-layout .memory-probe')).toEqual(probes);
-  await page.getByRole("button", { name: "Step 2 · Prepare the rollout", exact: true }).click();
-  await expect(details.getByText("Recall this fact", { exact: true })).toHaveCount(2);
-  const recallProbes = await presentation('.verifier-layout .memory-probe');
-  await page.getByRole("tab", { name: "View & Edit Dataset", exact: true }).click();
-  await page.locator('.step-select').nth(1).click();
-  await expect(inspector.getByRole("heading", { name: "Prepare the rollout", exact: true })).toBeVisible();
-  expect(await presentation('.inspector .memory-probe')).toEqual(recallProbes);
+  await expect(detail.getByText("Expected response detail", { exact: true })).toBeVisible();
+
+  await detail.getByText(/Memory probes/).click();
+  await expect(detail.locator(".memory-probe")).toHaveCount(2);
+  await page.locator(".step-select").nth(1).click();
+  await expect(detail.getByRole("heading", { name: "Prepare the rollout", exact: true })).toBeVisible();
+  await detail.getByText(/Memory probes/).click();
+  await expect(detail.getByText("Recall this fact", { exact: true })).toHaveCount(2);
+});
+
+test("renders verifier-only rows and lets users switch to Overview & Steps on state-only discarded rows", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator('input[type="file"]:not([webkitdirectory])').setInputFiles({
+    name: "edge-rows.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify([
+        {
+          input_id: "verifier-only-1",
+          verifier: {
+            steps: [
+              {
+                step_id: "verify-step-1",
+                checks: [
+                  {
+                    check_id: "chk-1",
+                    type: "agent_response_includes",
+                    category: "current_instructions",
+                    description: "Verify standalone response.",
+                    key_detail: "Standalone detail",
+                  },
+                ],
+                memory_probes: [],
+                oracle: {
+                  calls: [{ server: "crm", tool: "lookup_account", arguments_json: '{"id":"A-1"}' }],
+                  response: "Done.",
+                },
+              },
+            ],
+          },
+        },
+        {
+          input_id: "state-only-rejected",
+          tool_state: { crm: { accounts: [{ id: "A-1", tier: "gold" }] } },
+          candidate_rejection_stage: "tool-state-gate",
+          candidate_rejection_reason: "State schema mismatch",
+        },
+      ]),
+    ),
+  });
+
+  // Row 1: Verifier-only row surfaces its step and checks in the storyboard
+  const rows = page.getByRole("table", { name: "Dataset tasks" }).locator("tbody tr");
+  await rows.nth(0).click();
+  await expect(page.locator(".step-select")).toHaveCount(1);
+  await expect(page.locator(".storyboard-detail")).toContainText("Verify standalone response.");
+  await expect(page.locator(".storyboard-detail")).toContainText("crm.lookup_account");
+
+  // Row 2: State-only discarded row defaults to Initial State, and Overview & Steps stays open when clicked
+  await page.getByRole("button", { name: "Next →", exact: true }).click();
+  await expect(page.getByRole("table", { name: "crm accounts" })).toBeVisible();
+  await page.getByRole("tab", { name: "Overview & Steps", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Overview & Steps", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByText("State schema mismatch", { exact: true })).toBeVisible();
 });

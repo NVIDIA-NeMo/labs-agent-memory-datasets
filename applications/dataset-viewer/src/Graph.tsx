@@ -15,7 +15,6 @@ import {
   Panel,
   type Node,
   type NodeProps,
-  type Connection,
 } from "@xyflow/react";
 import { graphlib, layout } from "@dagrejs/dagre";
 import { Badge, Paper, Text, Button } from "@mantine/core";
@@ -27,18 +26,19 @@ type FlowNode = Node<{
   kind: "step" | "fact";
   index?: number;
   flagged?: boolean;
-  connectable?: boolean;
 }>;
 export type Selection = { kind: "step" | "fact"; id: string };
+
+const hiddenHandleStyle = { opacity: 0, pointerEvents: "none" as const };
+
 function Card({ data, selected }: NodeProps<FlowNode>) {
-  const handleStyle = data.connectable ? undefined : { opacity: 0, pointerEvents: "none" as const };
   return (
     <Paper
       className={`flow-card ${data.kind} ${selected ? "selected" : ""} ${data.flagged ? "flow-card-flagged" : ""}`}
       p="md"
       withBorder
     >
-      <Handle type="target" position={Position.Left} isConnectable={Boolean(data.connectable)} style={handleStyle} />
+      <Handle type="target" position={Position.Left} isConnectable={false} style={hiddenHandleStyle} />
       <Badge size="xs" variant="light" color={data.flagged ? "red" : data.kind === "fact" ? "orange" : "teal"}>
         {data.kind === "fact" ? "Memory fact" : data.flagged ? `Step ${data.index} · Flagged` : `Step ${data.index}`}
       </Badge>
@@ -48,7 +48,7 @@ function Card({ data, selected }: NodeProps<FlowNode>) {
       <Text size="xs" c="dimmed" mt={8} lineClamp={2}>
         {data.detail}
       </Text>
-      <Handle type="source" position={Position.Right} isConnectable={Boolean(data.connectable)} style={handleStyle} />
+      <Handle type="source" position={Position.Right} isConnectable={false} style={hiddenHandleStyle} />
     </Paper>
   );
 }
@@ -58,16 +58,13 @@ export function Graph({
   row,
   selected,
   onSelect,
-  onConnect,
   flaggedSteps,
 }: {
   row: Row;
   selected: Selection | null;
   onSelect: (s: Selection) => void;
-  onConnect?: (source: number, target: number, fact?: string) => void;
   flaggedSteps?: Set<number>;
 }) {
-  const connectable = Boolean(onConnect);
   const [focus, setFocus] = useState(false);
   const { nodes, edges } = useMemo(() => {
     const g = new graphlib.Graph()
@@ -84,7 +81,6 @@ export function Graph({
         title: s.name,
         detail: s.workload.user_turns[0],
         flagged: flaggedSteps?.has(i + 1) ?? false,
-        connectable,
       },
       position: { x: 0, y: 0 },
     }));
@@ -98,7 +94,6 @@ export function Graph({
           kind: "fact",
           title: d.fact,
           detail: `Established in ${d.written_in_step_index} · used in ${d.read_in_step_indices.join(", ")}`,
-          connectable,
         },
         position: { x: 0, y: 0 },
       }),
@@ -157,16 +152,8 @@ export function Graph({
         labelStyle: { fontSize: 11, fill: "#566675" },
       })),
     };
-  }, [row, selected, focus, flaggedSteps, connectable]);
-  const stepIndex = (id: string) => row.dataset_task.steps.findIndex((s) => `step:${s.step_id}` === id) + 1;
-  const allowed = (c: Connection | { source: string; target: string }) => {
-    const target = stepIndex(c.target);
-    const source =
-      stepIndex(c.source) ||
-      row.blueprint.dependencies.find((d) => `fact:${d.dependency_id}` === c.source)?.written_in_step_index ||
-      0;
-    return source > 0 && target > source;
-  };
+  }, [row, selected, focus, flaggedSteps]);
+
   return (
     <ReactFlow
       nodes={nodes}
@@ -177,33 +164,17 @@ export function Graph({
       minZoom={0.15}
       maxZoom={1.5}
       nodesDraggable={false}
+      nodesConnectable={false}
       deleteKeyCode={null}
-      isValidConnection={allowed}
       onNodeClick={(_, n) => onSelect({ kind: n.data.kind, id: n.id.slice(n.id.indexOf(":") + 1) })}
       onEdgeClick={(_, e) => {
         const id = e.source.startsWith("fact:") ? e.source.slice(5) : e.target.slice(5);
         onSelect({ kind: "fact", id });
       }}
-      onConnect={(c) => {
-        if (!onConnect) return;
-        const fact = row.blueprint.dependencies.find((d) => `fact:${d.dependency_id}` === c.source);
-        onConnect(
-          stepIndex(c.source) || fact!.written_in_step_index,
-          stepIndex(c.target),
-          fact?.dependency_id,
-        );
-      }}
     >
       <Background color="#ced7df" gap={22} />
       <Controls />
       <MiniMap pannable zoomable nodeColor={(n) => (n.data.kind === "fact" ? "#f6d7ab" : "#abdcd4")} />
-      {connectable && (
-        <Panel position="top-left">
-          <Badge color="gray" variant="white">
-            Drag a step or fact’s right port to a later step
-          </Badge>
-        </Panel>
-      )}
       <Panel position="top-right">
         <Button size="xs" variant={focus ? "filled" : "default"} onClick={() => setFocus(!focus)}>
           Focus selection
