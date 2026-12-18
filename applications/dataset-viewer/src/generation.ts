@@ -401,7 +401,53 @@ export function rejectionCriteria(row: RecordRow): RecordRow[] {
   return Array.isArray(value) ? value.map(record) : [];
 }
 
-const contentFields = ["scenario_description", "blueprint", "dataset_task", "tool_state", "verifier"];
+export interface PipelineStageMeta {
+  key: string;
+  short: string;
+  label: string;
+  attemptColumns: readonly string[];
+  tab: "structure" | "state";
+}
+
+export const PIPELINE_STAGES: readonly PipelineStageMeta[] = [
+  {
+    key: "scenario_description",
+    short: "S",
+    label: "Scenario",
+    attemptColumns: ["scenario_description"],
+    tab: "structure",
+  },
+  {
+    key: "blueprint",
+    short: "B",
+    label: "Blueprint",
+    attemptColumns: ["blueprint"],
+    tab: "structure",
+  },
+  {
+    key: "dataset_task",
+    short: "T",
+    label: "Task",
+    attemptColumns: ["dataset_task"],
+    tab: "structure",
+  },
+  {
+    key: "tool_state",
+    short: "E",
+    label: "Initial state",
+    attemptColumns: ["tool_state"],
+    tab: "state",
+  },
+  {
+    key: "verifier",
+    short: "V",
+    label: "Verifier",
+    attemptColumns: ["verifier", "verifier_checks", "verifier_oracles"],
+    tab: "structure",
+  },
+];
+
+const contentFields = PIPELINE_STAGES.map((stage) => stage.key);
 
 function contentField(stage: string): string | undefined {
   if (/scenario/.test(stage)) return "scenario_description";

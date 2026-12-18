@@ -55,3 +55,16 @@ it("supports partial runs, reports malformed metrics, and rejects ambiguous publ
     "Choose a run folder",
   );
 });
+
+it("discovers qualification candidate reports only under evidence/candidate-*/report.json", async () => {
+  const rows = demo();
+  const source = await importRunFolder([
+    file("run/dataset/output.json", rows),
+    file("run/report.json", rows),
+    file("run/evidence/candidate-123/report.json", { status: "rejected", reason: "Oracle failed" }),
+  ]);
+  expect(source.generation.artifacts.map((a) => [a.path, a.kind])).toEqual([
+    ["dataset/output.json", "rows"],
+    ["evidence/candidate-123/report.json", "metadata"],
+  ]);
+});

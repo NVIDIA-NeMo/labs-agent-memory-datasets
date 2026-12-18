@@ -47,6 +47,7 @@ const KNOWN_JUDGES: {
   label: string;
   component: string;
   producingColumn: string;
+  binaryRubric: boolean;
 }[] = [
   {
     column: "scenario_semantic_quality",
@@ -54,6 +55,7 @@ const KNOWN_JUDGES: {
     label: "Scenario judge",
     component: "scenario_description",
     producingColumn: "scenario_description",
+    binaryRubric: true,
   },
   {
     column: "task_blueprint_semantic_quality",
@@ -61,6 +63,7 @@ const KNOWN_JUDGES: {
     label: "Blueprint judge",
     component: "blueprint",
     producingColumn: "blueprint",
+    binaryRubric: true,
   },
   {
     column: "task_semantic_quality",
@@ -68,8 +71,42 @@ const KNOWN_JUDGES: {
     label: "Task judge",
     component: "dataset_task",
     producingColumn: "dataset_task",
+    binaryRubric: true,
   },
 ];
+
+function inferJudgeComponent(column: string): {
+  component: string | null;
+  producingColumn: string | null;
+} {
+  if (/^scenario(?:_|$)/.test(column)) {
+    return { component: "scenario_description", producingColumn: "scenario_description" };
+  }
+  if (/^(?:task_)?blueprint(?:_|$)/.test(column)) {
+    return { component: "blueprint", producingColumn: "blueprint" };
+  }
+  if (/^(?:dataset_)?task(?:_|$)/.test(column)) {
+    return { component: "dataset_task", producingColumn: "dataset_task" };
+  }
+  if (/^(?:environment|tool_state)(?:_|$)/.test(column)) {
+    return { component: "tool_state", producingColumn: "tool_state" };
+  }
+  if (/^verifier(?:_|$)/.test(column)) {
+    return { component: "verifier", producingColumn: "verifier" };
+  }
+  return { component: null, producingColumn: null };
+}
+
+/** Map a metrics.json gate or scorecard label to its canonical judge column when known. */
+export function judgeColumnForGate(gate: string): string | null {
+  const lower = gate.toLowerCase();
+  if (lower.includes("blueprint") && lower.includes("validation")) return "task_blueprint_validation";
+  if (lower.includes("blueprint")) return "task_blueprint_semantic_quality";
+  if (lower.includes("scenario")) return "scenario_semantic_quality";
+  if (lower.includes("qualification")) return "qualification";
+  if (lower.includes("task")) return "task_semantic_quality";
+  return null;
+}
 
 function humanize(name: string): string {
   return name.replaceAll("_", " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
@@ -116,6 +153,7 @@ export function extractJudgeSummaries(entry: InspectedRow): StageJudgeSummary[] 
     component: string | null,
     producingColumn: string | null,
     value: RecordRow,
+    binaryRubric: boolean,
   ): StageJudgeSummary => {
     const criteria: JudgeCriterionResult[] = [];
     for (const [name, raw] of Object.entries(value)) {
@@ -139,7 +177,12 @@ export function extractJudgeSummaries(entry: InspectedRow): StageJudgeSummary[] 
       const rej = rejIdx >= 0 ? rawRejections[rejIdx] : null;
       if (rejIdx >= 0) matchedRejections.add(rejIdx);
 
-      const minScore = typeof rej?.min_score === "number" ? rej.min_score : 1;
+      const minScore =
+        typeof rej?.min_score === "number"
+          ? rej.min_score
+          : typeof item.min_score === "number"
+            ? item.min_score
+            : null;
       const error = typeof rej?.error === "string" && rej.error.trim() ? rej.error.trim() : null;
       const reasoningRaw = item.reasoning ?? rej?.explanation;
       const reasoning =
@@ -148,10 +191,14 @@ export function extractJudgeSummaries(entry: InspectedRow): StageJudgeSummary[] 
         rej !== null
           ? false
           : numericScore !== null
-            ? numericScore >= minScore
+            ? minScore !== null
+              ? numericScore >= minScore
+              : binaryRubric
+                ? numericScore >= 1
+                : null
             : null;
       const steps =
-        stageKey === "blueprint" || stageKey === "task" || stageKey === "verifier"
+        stageKey !== "scenario" && component !== "scenario_description"
           ? referencedSteps(reasoning ?? "", stepCount)
           : [];
       criteria.push({
@@ -195,6 +242,7 @@ export function extractJudgeSummaries(entry: InspectedRow): StageJudgeSummary[] 
           meta.component,
           meta.producingColumn,
           record(row[meta.column]),
+          meta.binaryRubric,
         ),
       );
     }
@@ -257,8 +305,17 @@ export function extractJudgeSummaries(entry: InspectedRow): StageJudgeSummary[] 
       continue;
     if (isJudgeObject(value)) {
       seenColumns.add(column);
+      const inferred = inferJudgeComponent(column);
       summaries.push(
-        buildFromObject(column, column, humanize(column), null, null, record(value)),
+        buildFromObject(
+          column,
+          column,
+          humanize(column),
+          inferred.component,
+          inferred.producingColumn,
+          record(value),
+          false,
+        ),
       );
     }
   }
@@ -392,13 +449,20 @@ export function allJudgeStepMentions(entry: InspectedRow): Map<number, JudgeStep
   return mentions;
 }
 
-/** Return unique criterion names and their pass/fail status for one row (used for filtering). */
+/** Return unique criterion keys (both gate-qualified and bare names) and their pass/fail status for one row. */
 export function rowJudgeCriteriaMap(entry: InspectedRow): Map<string, boolean | null> {
   const map = new Map<string, boolean | null>();
   for (const summary of extractJudgeSummaries(entry)) {
     for (const criterion of summary.criteria) {
-      map.set(criterion.name, criterion.passed);
       map.set(criterion.key, criterion.passed);
+      const existing = map.get(criterion.name);
+      if (existing === undefined) {
+        map.set(criterion.name, criterion.passed);
+      } else if (existing === false || criterion.passed === false) {
+        map.set(criterion.name, false);
+      } else if (existing === null || criterion.passed === null) {
+        map.set(criterion.name, null);
+      }
     }
   }
   return map;

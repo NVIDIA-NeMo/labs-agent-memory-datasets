@@ -156,8 +156,10 @@ export function summarizeFacets(entries: InspectedRow[], maxUnique = 20): FacetS
     // Skip high-cardinality free-text/date-like columns unless they are core structural inputs.
     if (!buckets.size) continue;
     if (!isCore && (buckets.size > maxUnique || longTextCount > entries.length * 0.25)) continue;
-    const sortedBuckets = [...buckets.values()].sort((a, b) =>
-      key === "n_task_steps"
+    const bucketList = [...buckets.values()];
+    const allNumeric = bucketList.every((b) => Number.isFinite(Number(b.value)));
+    const sortedBuckets = bucketList.sort((a, b) =>
+      allNumeric
         ? Number(a.value) - Number(b.value)
         : b.total - a.total || a.value.localeCompare(b.value),
     );

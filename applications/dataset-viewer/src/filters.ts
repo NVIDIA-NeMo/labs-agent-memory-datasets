@@ -4,6 +4,7 @@
  */
 
 import { rowAttempts } from "./attempts";
+import { extractRowInputs } from "./facets";
 import {
   qualificationSummary,
   record,
@@ -12,13 +13,13 @@ import {
   type InspectedRow,
   type RowOutcome,
 } from "./generation";
-import { rowJudgeCriteriaMap } from "./judges";
+import { extractJudgeSummaries, rowJudgeCriteriaMap } from "./judges";
 import { rowHasTraces } from "./traces";
 
 export type OutcomeFilter = "all" | RowOutcome;
 export type RetryFilter = "all" | "retried" | "first_try";
 export type TraceFilter = "all" | "yes" | "no";
-export type QualificationFilter = "all" | "accepted" | "rejected" | "error";
+export type QualificationFilter = string;
 export type SortField = "index" | "title" | "steps" | "facts" | "attempts" | "status";
 export type SortDirection = "asc" | "desc";
 
@@ -79,6 +80,8 @@ function rowFactCount(entry: InspectedRow): number {
 
 function matchesSearch(entry: InspectedRow, index: number, needle: string): boolean {
   const { row } = entry;
+  const { core, domain } = extractRowInputs(row);
+  const qual = qualificationSummary(row);
   const haystacks: string[] = [
     rowTitle(row, index),
     rowIdentifier(row, index),
@@ -87,8 +90,9 @@ function matchesSearch(entry: InspectedRow, index: number, needle: string): bool
     String(row.scenario_description ?? ""),
     String(row.candidate_rejection_reason ?? ""),
     String(row.candidate_rejection_detail ?? ""),
-    String(row.stressor_template ?? ""),
-    String(row.memory_dependency_source ?? ""),
+    ...(qual ? [qual.status, qual.reason ?? ""] : []),
+    ...core.map((item) => item.value),
+    ...domain.map((item) => item.value),
   ];
   const steps = record(row.dataset_task).steps;
   if (Array.isArray(steps)) {
@@ -210,6 +214,13 @@ export function availableStages(entries: InspectedRow[]): string[] {
   return [...new Set(entries.map((e) => e.stage).filter(Boolean))].sort();
 }
 
+export interface CriterionFilterOption {
+  value: string;
+  name: string;
+  stageLabel: string;
+  label: string;
+}
+
 export function availableCriteria(entries: InspectedRow[]): string[] {
   const names = new Set<string>();
   for (const entry of entries) {
@@ -218,4 +229,36 @@ export function availableCriteria(entries: InspectedRow[]): string[] {
     }
   }
   return [...names].sort();
+}
+
+/** Return gate-qualified criterion options so shared names across gates (e.g. dependency_source_alignment) never collide. */
+export function availableCriterionOptions(entries: InspectedRow[]): CriterionFilterOption[] {
+  const byKey = new Map<string, { name: string; stageLabel: string }>();
+  for (const entry of entries) {
+    for (const summary of extractJudgeSummaries(entry)) {
+      const shortStage = summary.label.replace(/\s+judge$/i, "");
+      for (const criterion of summary.criteria) {
+        if (!byKey.has(criterion.key)) {
+          byKey.set(criterion.key, { name: criterion.name, stageLabel: shortStage });
+        }
+      }
+    }
+  }
+  return [...byKey.entries()]
+    .map(([value, info]) => ({
+      value,
+      name: info.name,
+      stageLabel: info.stageLabel,
+      label: `${info.stageLabel} · ${info.name.replaceAll("_", " ")}`,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+export function availableQualificationStatuses(entries: InspectedRow[]): string[] {
+  const statuses = new Set<string>();
+  for (const entry of entries) {
+    const qual = qualificationSummary(entry.row);
+    if (qual?.status) statuses.add(qual.status);
+  }
+  return [...statuses].sort();
 }

@@ -8,6 +8,8 @@ import { demo } from "./demo";
 import { inspectRows } from "./generation";
 import {
   activeFilterCount,
+  availableCriterionOptions,
+  availableQualificationStatuses,
   createDefaultFilters,
   defaultOutcomeFilter,
   filterAndSortRows,
@@ -66,4 +68,50 @@ it("supports free-text search across titles, facts, and input IDs plus sorting",
   expect(filterAndSortRows(entries, { ...filters, sortBy: "title", sortDir: "asc" })).toEqual([1, 0]);
   expect(filterAndSortRows(entries, { ...filters, query: "10% canary" })).toEqual([0, 1]);
   expect(filterAndSortRows(entries, { ...filters, query: "alpha" })).toEqual([1]);
+});
+
+it("searches domain-specific sampled inputs, filters gate-qualified criteria, and discovers qualification statuses", () => {
+  const entries = inspectRows([
+    {
+      ...demo()[0],
+      custom_biome: "hydroponic_dome",
+      scenario_semantic_quality: { dependency_source_alignment: { score: 1 } },
+      task_blueprint_semantic_quality: { dependency_source_alignment: { score: 0 } },
+      qualification: { status: "not_run", reason: "Pending Docker host" },
+    },
+    {
+      ...demo()[0],
+      custom_biome: "desert_vault",
+      scenario_semantic_quality: { dependency_source_alignment: { score: 0 } },
+      task_blueprint_semantic_quality: { dependency_source_alignment: { score: 1 } },
+      qualification: { status: "accepted", score: 1 },
+    },
+  ]);
+
+  expect(availableQualificationStatuses(entries)).toEqual(["accepted", "not_run"]);
+  const options = availableCriterionOptions(entries);
+  expect(options.map((o) => o.value)).toEqual([
+    "task_blueprint_semantic_quality.dependency_source_alignment",
+    "qualification.oracle_replay",
+    "scenario_semantic_quality.dependency_source_alignment",
+  ]);
+  const filters = createDefaultFilters(entries);
+  expect(filterAndSortRows(entries, { ...filters, query: "hydroponic_dome" })).toEqual([0]);
+  expect(filterAndSortRows(entries, { ...filters, qualification: "not_run" })).toEqual([0]);
+  expect(
+    filterAndSortRows(entries, {
+      ...filters,
+      outcome: "all",
+      criterion: "scenario_semantic_quality.dependency_source_alignment",
+      criterionStatus: "failed",
+    }),
+  ).toEqual([1]);
+  expect(
+    filterAndSortRows(entries, {
+      ...filters,
+      outcome: "all",
+      criterion: "task_blueprint_semantic_quality.dependency_source_alignment",
+      criterionStatus: "failed",
+    }),
+  ).toEqual([0]);
 });

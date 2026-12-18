@@ -12,8 +12,10 @@ const metadataNames = new Set([
   "metadata.json",
   "summary.json",
   "qualification-run.json",
-  "report.json",
 ]);
+const isCandidateReport = (relPath: string) => /^evidence\/candidate-[^/]+\/report\.json$/i.test(relPath);
+const isMetadataPath = (relPath: string) =>
+  metadataNames.has(relPath.split("/").at(-1)!) || isCandidateReport(relPath);
 
 /** Native folder selection supplies relative paths and Files, never server filesystem paths. */
 export async function importRunFolder(files: File[]): Promise<Inspection & { parquet: boolean }> {
@@ -30,8 +32,9 @@ export async function importRunFolder(files: File[]): Promise<Inspection & { par
         .some((part) => !/^(dataset|stage-.*|snapshots|parquet-files|filter|evidence|candidate-.*)$/.test(part))
     )
       continue;
-    if (name === "output.json" || /\.parquet$/i.test(name) || metadataNames.has(name))
-      selected.set(parts.join("/"), file);
+    const rel = parts.join("/");
+    if (name === "output.json" || /\.parquet$/i.test(name) || isMetadataPath(rel))
+      selected.set(rel, file);
   }
   if (!selected.size)
     throw Error("Choose a run folder containing dataset files, stage folders, or generation metrics.");
@@ -40,7 +43,7 @@ export async function importRunFolder(files: File[]): Promise<Inspection & { par
     label,
     artifacts: [...selected.keys()]
       .sort()
-      .map((path) => ({ path, kind: metadataNames.has(path.split("/").at(-1)!) ? "metadata" : "rows" })),
+      .map((path) => ({ path, kind: isMetadataPath(path) ? "metadata" : "rows" })),
     metadata: {},
     warnings: [],
   };

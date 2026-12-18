@@ -61,6 +61,16 @@ it("summarizes facet survivorship across accepted and rejected rows", () => {
   ]);
 });
 
+it("sorts any numeric domain facet numerically rather than lexicographically", () => {
+  const entries = inspectRows([
+    { ...demo()[0], horizon_days: 14 },
+    { ...demo()[0], horizon_days: 2 },
+    { ...demo()[0], horizon_days: 7 },
+  ]);
+  const horizon = summarizeFacets(entries).find((f) => f.key === "horizon_days")!;
+  expect(horizon.buckets.map((b) => b.value)).toEqual(["2", "7", "14"]);
+});
+
 it("computes structural dataset aggregates including check split and trace coverage", () => {
   const row = structuredClone(demo()[0]) as Record<string, unknown>;
   row.scenario_description__attempts = 2;

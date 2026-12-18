@@ -126,3 +126,51 @@ it("includes qualification gate summaries when qualification is recorded", () =>
   });
   expect(summaries[0].criteria[0].referencedSteps).toEqual([2]);
 });
+
+it("leaves custom judge scores without thresholds as unknown verdict and infers stage components", () => {
+  const [entry] = inspectRows([
+    {
+      input_id: "custom-1",
+      dataset_task: { steps: [{ step_id: "s1" }, { step_id: "s2" }] },
+      task_custom_rubric: {
+        domain_fidelity: { score: 0.6, reasoning: "Step 2 partially follows domain rules." },
+      },
+      custom_domain_judge: {
+        clarity: { score: 4, min_score: 4, reasoning: "Step 1 is clear." },
+      },
+    },
+  ]);
+
+  const summaries = extractJudgeSummaries(entry);
+  const taskCustom = summaries.find((s) => s.column === "task_custom_rubric")!;
+  expect(taskCustom.component).toBe("dataset_task");
+  expect(taskCustom.producingColumn).toBe("dataset_task");
+  expect(taskCustom.criteria[0].minScore).toBeNull();
+  expect(taskCustom.criteria[0].passed).toBeNull();
+  expect(taskCustom.criteria[0].referencedSteps).toEqual([2]);
+
+  const customDomain = summaries.find((s) => s.column === "custom_domain_judge")!;
+  expect(customDomain.criteria[0].minScore).toBe(4);
+  expect(customDomain.criteria[0].passed).toBe(true);
+  expect(customDomain.criteria[0].referencedSteps).toEqual([1]);
+});
+
+it("keeps gate-qualified criteria separate when two gates share a criterion name", () => {
+  const [entry] = inspectRows([
+    {
+      input_id: "shared-1",
+      scenario_semantic_quality: {
+        dependency_source_alignment: { score: 1, reasoning: "Scenario passed." },
+      },
+      task_blueprint_semantic_quality: {
+        dependency_source_alignment: { score: 0, reasoning: "Blueprint failed." },
+      },
+    },
+  ]);
+
+  const map = rowJudgeCriteriaMap(entry);
+  expect(map.get("scenario_semantic_quality.dependency_source_alignment")).toBe(true);
+  expect(map.get("task_blueprint_semantic_quality.dependency_source_alignment")).toBe(false);
+  // Bare-name lookup preserves failures rather than overwriting with whichever gate came last.
+  expect(map.get("dependency_source_alignment")).toBe(false);
+});
