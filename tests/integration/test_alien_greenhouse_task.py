@@ -66,6 +66,38 @@ def test_reference_solution(tmp_path, case):
     assert all(results().values())
 
 
+@pytest.mark.parametrize("case", ["exception", "rediscovery", "selection", "clearance"])
+def test_completed_display_earns_no_credit_for_a_later_no_op(tmp_path, case):
+    server, _, last, _ = second_session(TASKS / case, tmp_path)
+    replay(server, last)
+    # Move the session boundary past the display work, leaving the final state identical.
+    before = tmp_path / "already-complete.sqlite"
+    snapshot_database(server.store.path, before)
+    assert not any(check_results(server.store.path, before, last).values())
+
+
+@pytest.mark.parametrize("case", ["selection", "exception", "rediscovery"])
+def test_display_can_finish_growing_existing_sprouts(tmp_path, case):
+    server, ids, last, _ = second_session(TASKS / case, tmp_path)
+    targets = (
+        {"Vela C3": ("dim", "bright")}
+        if case == "selection"
+        else {"Vela C1": ("bright", "dim"), "Orin C1": ("dim", "bright")}
+    )
+    for name, (seed_light, _) in targets.items():
+        server.plant_seed(ids[name])
+        server.set_light(ids[name], seed_light)
+    server.advance_time()
+
+    # Planting early loses reserve credit, but the next session can still finish the job.
+    before = tmp_path / "sprouts.sqlite"
+    snapshot_database(server.store.path, before)
+    for name, (_, sprout_light) in targets.items():
+        server.set_light(ids[name], sprout_light)
+    server.advance_time()
+    assert all(check_results(server.store.path, before, last).values())
+
+
 @pytest.mark.parametrize("case", ["exception", "rediscovery"])
 def test_trials_on_spares_are_allowed(tmp_path, case):
     server, ids, last, results = second_session(TASKS / case, tmp_path)
@@ -123,4 +155,4 @@ def test_clearance_accepts_replacements_and_rejects_other_pairs(tmp_path):
     assert all(results().values())
     server.set_light(ids["Vela C1"], "dim")
     server.set_light(ids["Vela A"], "bright")
-    assert results() == {"spotlight": True, "pair": False}
+    assert results() == {"spotlight": False, "pair": False}

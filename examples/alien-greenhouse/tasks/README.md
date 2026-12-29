@@ -12,8 +12,10 @@ This directory contains four two-session Harbor tasks for the bundled Alien Gree
 Key mechanics across the four tasks:
 
 - **Chamber lights** start `off`. Each morning, the agent sets the light to `dim` or `bright` for every growing plant. Calling `advance_time()` treats them all together and advances the greenhouse to the next day. The lights in treated chambers switch off overnight.
-- **Exception vs. Rediscovery:** Only the first sentence of the second request changes—**Exception** gives the greenhouse's usual light settings, while **Rediscovery** says there's no documented protocol. Check both plant damage and tool-call counts to see whether the agent blindly applies the default, re-tests a spare plant, or remembers what worked.
-- **Clearance:** The agent spotlights two blooms by setting their lights to `bright`, which stay on because blooms no longer receive treatment. The [checks](clearance/steps/002-spotlight-the-opening-pair/tests/checks.json) accept either the approved pair or two fresh replacements, while mixing one of each fails.
+- **Exception vs. Rediscovery:** Only the first sentence of the second request changes. **Exception** gives the greenhouse's usual light settings, while **Rediscovery** says there's no documented protocol. Compare plant damage and tool-call counts, then inspect the actions to see whether the agent follows the standard settings, repeats the trials, or applies the earlier findings directly.
+- **Clearance:** The agent spotlights two blooms by setting their lights to `bright`. Because blooms no longer receive treatment, their lights stay on overnight. The [checks](clearance/steps/002-spotlight-the-opening-pair/tests/checks.json) award full credit for spotlighting the approved pair or both fresh replacements. Mixing an existing bloom with a fresh one earns no credit. Spotlighting two undamaged existing blooms of different species earns half credit if the pair lacks approval.
+
+The second session starts with the greenhouse as the agent left it. In Selection, Exception, and Rediscovery, the requested plants must reach bloom during that session. The agent can finish growing a sprout from the first session. In Clearance, the agent can reuse existing blooms, but it must spotlight both plants during the second session.
 
 ## Inspect the tasks
 
@@ -34,15 +36,16 @@ uv run --frozen pytest tests/integration/test_alien_greenhouse_task.py
 
 ## Prepare the Harbor runtime
 
-Run these commands from the repository root with Python 3.12 or 3.13 and Docker Engine (Compose and buildx). They build a wheel from your checkout and copy it into each MCP service and SQL verifier build context, clearing previous copies first so Docker never installs a stale build (Git ignores `dist/`):
+Use Python 3.12 or 3.13 and Docker Engine with Compose and buildx. From the repository root, build the wheel in a fresh directory and replace the wheel in each MCP service and SQL verifier build context.
 
 ```bash
-uv build --wheel --out-dir artifacts/greenhouse/wheels
+wheel_dir=$(mktemp -d)
+uv build --wheel --out-dir "$wheel_dir"
 for task in examples/alien-greenhouse/tasks/*/; do
   for context in "${task}environment/mcp/greenhouse/context" "${task}"steps/*/tests; do
-    rm -rf "$context/dist"
     mkdir -p "$context/dist"
-    cp artifacts/greenhouse/wheels/nemo_memory_datasets-*.whl "$context/dist/"
+    find "$context/dist" -name 'nemo_memory_datasets-*.whl' -type f -delete
+    cp "$wheel_dir"/nemo_memory_datasets-*.whl "$context/dist/"
   done
 done
 ```
