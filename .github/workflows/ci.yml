@@ -34,8 +34,9 @@ jobs:
         run: uv run --frozen pre-commit run --all-files
       - name: Audit project dependencies
         run: |
-          uv audit --locked
-          uv audit --no-dev --resolution lowest-direct
+          # We don't use the affected Pillow ImageMath operations. Resume checking this advisory when a fix ships.
+          uv audit --locked --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
+          uv audit --no-dev --resolution lowest-direct --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
 
   test:
     name: Python ${{ matrix.python-version }} ${{ matrix.suite }} tests
