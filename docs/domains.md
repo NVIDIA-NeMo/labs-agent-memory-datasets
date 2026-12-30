@@ -37,9 +37,9 @@ For a domain with a simulated calendar, sample the initial business date as a do
 
 Keep hidden rules, exceptions, and answer hints out of public requests (legitimate user choices belong in the step that introduces them). Because the automated disclosure gate catches many leaks but not all of them, inspect generated prompts, tool outputs, and error messages yourself.
 
-The workflow runs sequentially as `scenario -> blueprint -> task -> environment -> verifier`, so initial-state generation sees the finished task. Template inputs depend on when each guidance field runs:
+The workflow runs sequentially as `scenario -> blueprint -> task -> environment -> verifier`, so initial-state generation sees the finished task. Guidance availability follows this order:
 
-- **`environment_rules`** runs from `blueprint` onward: `blueprint`, `task`, `environment`, and `verifier`. It can reference sampled inputs and `scenario_description`. It cannot reference `blueprint`, `dataset_task`, `tool_state`, or `verifier`, because those columns do not exist when the field first runs.
+- **`environment_rules`** supplies static text to every stage, starting with `scenario`. It does not support Jinja templating. Put sampled-input references in `scenario_prompt` and generated-state references in `environment_dynamics_hint`.
 - **`environment_dynamics_hint`** runs only in `verifier`, after the `environment` stage creates `tool_state`. Use Jinja templates here to include generated state in completion checks and reference planning.
 
 Regenerate downstream stages whenever you change state or guidance, and confirm that the agent can infer every private rule from public tool calls.
