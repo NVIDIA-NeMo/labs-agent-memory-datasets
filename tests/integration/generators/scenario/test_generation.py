@@ -73,6 +73,8 @@ def test_scenario_writer_and_judge_receive_seed_context(make_model, stage_model_
     dependency_guidance = section(writer, f"Memory dependency source: {source}")
     assert f"Use **{source}** as the primary source" in dependency_guidance
     assert source_description in dependency_guidance
+    stressor_guidance = section(writer, "Memory stressor: staleness")
+    assert STRESSOR_DESCRIPTIONS["staleness"] in stressor_guidance
     assert SCENARIO_GENERATION_INSTRUCTIONS.strip() in section(
         writer, "Scenario-level output contract"
     )

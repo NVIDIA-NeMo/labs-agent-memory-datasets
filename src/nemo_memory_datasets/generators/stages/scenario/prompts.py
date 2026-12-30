@@ -7,6 +7,7 @@ from nemo_memory_datasets.prompts import (
     GLOBAL_EXECUTION_MODEL,
     format_memory_dependency_source_description_lookup,
     format_prompt_section,
+    format_stressor_description_lookup,
     private_guidance_prompt,
 )
 
@@ -71,6 +72,14 @@ def build_scenario_prompt(
             format_prompt_section(
                 "Memory dependency source: {{ memory_dependency_source }}",
                 SCENARIO_MEMORY_DEPENDENCY_SOURCE,
+            ),
+            format_prompt_section(
+                "Memory stressor: {{ stressor_template }}",
+                f"""Use **{{{{ stressor_template }}}}** as the stressor for this scenario:
+
+{format_stressor_description_lookup()}
+
+Build the scenario around this stressor. Make its dynamics shape how the user's goal or constraints evolve and what later work must remember.""",
             ),
             format_prompt_section(
                 "Scenario-level output contract",
