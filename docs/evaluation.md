@@ -15,9 +15,11 @@ Run these commands from the repository root after the [quickstart](generation.md
 
 ### Configure the response judge
 
-Create `judge-setup.yaml` using the [model configuration format](generation.md#model-configuration), fill in your OpenAI-compatible provider and model, and export its API key variable. This judge grades response checks during qualification—you'll configure your evaluated agent and benchmark judge separately when running Harbor. Omit `--judge-model-config` only if every candidate uses SQL-only checks.
+Create `judge-setup.yaml` using the [model configuration format](generation.md#model-configuration), fill in your OpenAI-compatible provider and model (custom provider headers and request bodies aren't supported), and export its API key variable. This judge grades response checks during qualification—you'll configure your evaluated agent and benchmark judge separately when running Harbor. Omit `--judge-model-config` only if every candidate uses SQL-only checks.
 
 ### Run qualification
+
+Build the wheel and run `qualify`, replacing `<version>` with the version of the built wheel in `dist/` (add `--domain-module` for an external domain):
 
 ```bash
 uv build --wheel --out-dir dist
@@ -29,8 +31,6 @@ uv run --frozen nemo-memory-datasets qualify \
   --wheel dist/nemo_memory_datasets-<version>-py3-none-any.whl \
   --judge-model-config judge-setup.yaml
 ```
-
-The **Harbor response judge** must use an OpenAI-compatible endpoint (custom provider headers and request bodies aren't supported), and you can omit `--judge-model-config` for SQL-only checks. For an external domain, also pass `--domain-module`.
 
 Qualification replays each candidate's reference solution step by step in an isolated Harbor container, keeping tool state across steps. A candidate passes when every step satisfies all of its generated checks:
 
@@ -105,21 +105,19 @@ uv run --frozen nemo-memory-datasets convert artifacts/first-qualified/dataset \
   --wheel dist/nemo_memory_datasets-<version>-py3-none-any.whl
 ```
 
-Success prints the number of tasks written. The output contains `dataset.toml` and one directory per sequence. The manifest pins task references to their content digests. Inspect the instructions and checks before running an agent.
+A successful run prints the number of tasks written and creates `dataset.toml` (pinning each task reference by content digest) plus one directory per sequence; inspect the instructions and checks before running an agent.
 
-`--dataset-name` is a stable `org/name` identity, independent of the local path. Without `--output-dir`, output goes to `harbor-datasets/<org>/<name>`. Conversion stays local by default; add `--wandb` (with the optional `wandb` extra installed) to log the manifest and dataset lineage to W&B. The Python API does not log automatically.
+`--dataset-name` sets a stable `org/name` identity independent of the local path (when `--output-dir` is omitted, output goes to `harbor-datasets/<org>/<name>`). Conversion stays local unless you pass `--wandb` (with the `wandb` extra installed) to publish the manifest and dataset lineage; the Python API doesn't log automatically.
 
-The converter refuses to replace existing output unless you pass `--overwrite`. Replacement occurs only after the complete new package is prepared; it does not merge tasks into an existing package. Use a dedicated directory. The converter rejects symbolic-link destinations and paths containing its inputs, supplied wheels, or the current working directory.
+Write each package to a dedicated directory: `convert` refuses to replace existing output without `--overwrite` (replacing the destination atomically only after the new package is complete, without merging tasks), and rejects symbolic links or paths containing its inputs, wheels, or the current working directory.
 
 ### Select a subset
 
-Add `--limit 2` to convert at most two sequences. To select particular sequences, add `--task-ids` once per exact source `task_id`. IDs are case-sensitive; obtain them from the source dataset, not the output directory names.
-
-Tasks follow source row order. The limit applies after ID filtering. Unknown IDs, duplicate source IDs, and empty selections fail without replacing the destination. Use a separate output directory for each subset.
+Use `--limit <n>` to cap the number of converted sequences, or repeat `--task-ids <id>` for exact, case-sensitive source `task_id` values (read from the source dataset rather than output directory names). Tasks keep source row order with `--limit` applied after ID filtering; unknown IDs, duplicate source IDs, and empty selections fail without touching the destination, so write each subset to its own output directory.
 
 ### Control task network access
 
-Generated tasks default to `--network-mode public`. Add `--network-mode no-network` to retain task-local services only. For an allowlist, use a complete conversion command such as:
+Generated tasks allow public network access by default (`--network-mode public`). Pass `--network-mode no-network` to limit containers to task-local services, or use `--network-mode allowlist` with one or more `--allowed-host` flags:
 
 ```bash
 uv run --frozen nemo-memory-datasets convert artifacts/first-qualified/dataset \
@@ -127,12 +125,12 @@ uv run --frozen nemo-memory-datasets convert artifacts/first-qualified/dataset \
   --domain alien-greenhouse \
   --wheel dist/nemo_memory_datasets-<version>-py3-none-any.whl \
   --network-mode allowlist \
-  --allowed-host provider.example.com
+  --allowed-host api.example.com
 ```
 
-Replace `provider.example.com` with a host the task actually needs. Repeat `--allowed-host` for additional hosts. Hostnames, wildcard hostnames, IP addresses, and CIDR ranges are accepted; URLs and ports are not. Prefer the smallest policy that supports the task. This setting controls the task environment, not generation or W&B traffic.
+`--allowed-host` accepts hostnames, wildcard hostnames, IP addresses, and CIDR ranges (not URLs or ports), and controls only the task runtime rather than generation or W&B traffic—prefer the narrowest policy the task needs.
 
-Task-local MCP sidecars remain reachable in restricted modes. Multiple MCP servers must use distinct ports in `no-network` and `allowlist` modes because they share a network namespace. Cold builds and oracle dependency installation can also require package-index access; a restricted task policy is not an offline installation procedure.
+Task-local MCP sidecars stay reachable in restricted modes, though multiple MCP servers must use distinct ports under `no-network` and `allowlist` because they share a network namespace. Note that cold Docker builds and oracle dependency installation can still need package-index access, so a restricted task policy isn't an offline install procedure.
 
 ### Run an agent
 
@@ -258,7 +256,7 @@ For multi-observation evidence, domain design requirements, and task-validity au
 
 ### Benchmark lineage
 
-Generation hashes relative dataset file names and bytes with SHA-256 through `dirhash`. Conversion finds that dataset artifact by hash, then records the Harbor manifest under the converted directory's hash. External benchmark code can link a local package to an existing W&B run:
+To trace benchmark runs in W&B back to the generated dataset and converted Harbor bundle, link the local Harbor directory to your existing W&B run (generation hashes relative file names and bytes with SHA-256 via `dirhash`, and conversion links that dataset hash to the Harbor manifest hash):
 
 ```python
 from pathlib import Path
@@ -268,15 +266,17 @@ from nemo_memory_datasets.dataset_lineage import use_dataset_artifact
 use_dataset_artifact(run, Path("harbor-datasets/example/greenhouse-memory"))
 ```
 
-When logging to W&B, use the same W&B entity and project as conversion. The caller creates and finishes `run`. Keep the local datasets and runtime wheels to reproduce the benchmark inputs.
+Use the same W&B entity and project as conversion, manage the `run` lifecycle in your benchmark code, and retain local datasets and runtime wheels to reproduce benchmark inputs.
 
 ### Runtime reproducibility
 
-`uv sync --frozen` reproduces the source checkout's locked Python dependencies. Supplying an exact wheel preserves that distribution's bytes, but does not freeze its transitive dependencies inside Harbor containers. The generated wheel-based MCP image installs wheels with `pip`; it does not apply the repository's `uv.lock`.
+Supplying a built wheel preserves that package's exact bytes, but Harbor containers still contain mutable dependencies:
 
-The generated Dockerfiles also contain mutable references: `python:3.12-slim` and, in the agent image, the latest uv image. The verifier pins its uv image by digest and RewardKit to a specific version, but that does not pin every dependency or operating-system package. A later build can therefore differ even when the supplied library wheel is identical.
+- **Host environment:** `uv sync --frozen` reproduces the source checkout's locked Python dependencies.
+- **Wheel-based MCP sidecars:** Install supplied wheels with `pip` rather than applying `uv.lock`, so transitive dependencies can shift on later builds.
+- **Base images:** Generated Dockerfiles reference mutable tags (`python:3.12-slim` and the latest `uv` image in the agent container); the verifier pins its `uv` image by digest and RewardKit to a specific version, though OS packages can still change.
 
-For controlled experiments, keep your wheels, generated Dockerfiles, resolved dependency versions, and built image digests. If you need a pinned MCP runtime, build an image with locked dependencies and pass `ContainerImage(image="registry.example.com/runtime@sha256:...")`—note that this pins only the MCP sidecar, so lock agent and verifier image dependencies separately in your own build process (conversion doesn't apply `uv.lock` across containers). Record model and judge settings alongside these artifacts.
+For controlled experiments, retain your wheels, generated Dockerfiles, resolved dependency versions, built image digests, and model/judge settings. To pin the MCP runtime itself, build a locked image and pass `ContainerImage(image="registry.example.com/runtime@sha256:...")`, while locking agent and verifier image dependencies separately in your own build process.
 
 ### Python API and custom runtimes
 
@@ -294,17 +294,22 @@ convert_dataset(
 )
 ```
 
-Pass the same domain used for generation. For a custom registry, add `--domain-module package.registry:DOMAIN_REGISTRY` to the CLI, or pass the importable domain object to the Python API. See the [quickstart tutorial](tutorial.md).
+Pass the same domain used for generation—using `--domain-module package.registry:DOMAIN_REGISTRY` on the CLI or passing the domain object directly in Python (see the [quickstart tutorial](tutorial.md)).
 
-Each `McpServerDefinition` combines an importable server class with `WheelBuild(distribution="distribution-name")` or `ContainerImage(image="registry/image:tag")`. The defining server module must be installed in that runtime and executable with `python -m`. Conversion derives state paths, endpoints, launch commands, and healthchecks from the definition.
+Each `McpServerDefinition` pairs an importable server class (executable via `python -m` in its runtime) with either `WheelBuild(distribution="distribution-name")` or `ContainerImage(image="registry/image:tag")`, from which conversion derives state paths, endpoints, launch commands, and healthchecks.
 
-Pass each required wheel with a separate `--wheel` or `wheels` entry. Matching uses the wheel's `METADATA` distribution name, not its filename. Each wheel-based MCP sidecar receives and installs all supplied wheels, so a custom runtime can use the supplied library wheel rather than fetching a different release. For a custom runtime with SQL checks, supply **both** the custom package wheel and the `nemo-memory-datasets` wheel. Container images must already contain the server and its dependencies.
+When supplying runtimes:
+
+- Pass each required wheel with its own `--wheel` flag (or `wheels` entry); matching checks the wheel's `METADATA` distribution name rather than its filename.
+- Every wheel-based MCP sidecar installs all supplied wheels so custom servers use your exact library wheel instead of fetching another release.
+- For a custom domain with SQL checks, pass **both** your domain wheel and the `nemo-memory-datasets` wheel.
+- Prebuilt `ContainerImage` runtimes must already include the server and all of its dependencies.
 
 ### Input validation
 
-Inputs are a directory containing `output.json` or Parquet batches. Every row needs separate `dataset_task`, `tool_state`, and `verifier` fields. Do not mix JSON and Parquet in one input directory. Oracle calls require `arguments` objects; see [Parquet reading and format compatibility](generation.md#exported-fields).
+Pass a directory containing either `output.json` or Parquet batches (never mixed in the same directory) where every row provides `dataset_task`, `tool_state`, and `verifier` (see [exported fields](generation.md#exported-fields) for decoding Parquet in Python).
 
-Conversion rejects records with multiple user turns in a step, duplicate task IDs, mismatched verifier step order, missing check categories, or state that does not match the domain's servers and models. Every requested source ID must exist. Generated records include proposed oracle solutions; records without an oracle can still be converted, though you cannot run qualification on them because qualification checks consistency between the generated oracle solution and the generated checks.
+Conversion rejects records with multiple user turns per step, duplicate or missing requested task IDs, mismatched verifier step order, missing check categories, or tool state that doesn't match the domain's servers and models. Records without a proposed oracle can still be converted, though they can't be run through `qualify`.
 
 ### Package and execution reference
 
@@ -341,62 +346,46 @@ The generated dataset contains one root manifest plus one directory per task seq
 | `<task>/steps/<NNN>-<step-name>/tests/Dockerfile` | Separate `python:3.12-slim` verifier environment containing that step's tests and `uvx`. |
 | `<task>/steps/<NNN>-<step-name>/tests/test.sh` | Runs the generated suite with Harbor RewardKit. |
 
-The adapter validates each server's seed against its Pydantic model and creates SQLite state under `environment/initial-state/<name>/`. The MCP sidecar mounts that seed read-only and copies it to writable runtime state. Agent steps share the runtime state; the packaged seed stays unchanged.
+Conversion validates each server's seed against its Pydantic model and writes SQLite state under `environment/initial-state/<name>/`, which the MCP sidecar mounts read-only and copies to writable runtime state shared across steps (leaving the packaged seed untouched). `WheelBuild` runtimes bundle the supplied wheel bytes directly into the task, while `ContainerImage` runtimes reference a prebuilt image.
 
-Agents reach state through MCP tools. The agent container does not mount the raw database or server package. Before verification, Harbor copies the declared sidecar snapshots to a separate verifier container. Host copies remain under `steps/<step-name>/artifacts/tool-state/<name>/` in the trial directory.
+Agents reach state only through MCP tools and never mount the raw database or server package. Before grading each step, Harbor copies the sidecar snapshots (keeping host copies under `steps/<step-name>/artifacts/tool-state/<name>/`) and `/logs/agent/trajectory.json` into a separate verifier container.
 
-Response checks and memory probes also receive `/logs/agent/trajectory.json`. Verifier installation and filesystem changes stay outside the agent environment, so they cannot alter later steps.
-
-A development `WheelBuild` runtime packages the exact supplied wheel bytes into the task. A `ContainerImage` runtime references a prebuilt image directly.
-
-Tool-state checks use a `tool_state` check whose read-only SQLite `query` must return exactly one row and one column. The scalar value `1` means the check passed. The verifier opens the final database read-only and rejects non-query operations. Prefer outcome predicates over exact whole-database equality so alternative valid tool sequences can pass.
+Each `tool_state` check runs a read-only SQLite `query` that must return one row and one column containing scalar `1` to pass (non-query operations are rejected). Prefer outcome predicates over whole-database equality so any valid tool sequence can pass.
 
 #### Reference solutions
 
-When a verifier step has an oracle, conversion creates `steps/<step>/solution/` with `solve.sh`, `replay.py`, and a JSON file of calls and the final response. Harbor uploads only the current step's solution during an oracle run. Normal agents cannot access it; solutions are outside the image build context.
-
-Replay calls the same live MCP servers as the agent and stops on a failed call. It writes the final response after all calls succeed and records calls, observations, and response in an ATIF trajectory. A cold replay installs its declared Python dependencies and needs package-index access.
+When a verifier step includes an oracle, conversion writes `solve.sh`, `replay.py`, and the calls/response JSON under `steps/<step>/solution/`, outside the image build context so normal agents never see it and Harbor uploads only the active step during oracle runs. Replay calls the live MCP servers in order, stops on any failed call, writes the final response once all calls succeed, and records an ATIF trajectory (a cold replay needs package-index access to install its declared Python dependencies).
 
 #### State and verifier isolation
 
-Sidecar hooks export `state.sqlite` and `before.sqlite` with SQLite's backup API, including committed WAL data. The verifier attaches the earlier snapshot as `before` for preservation queries. Missing or corrupt snapshots and invalid SQL stop verification; they are not ordinary failed outcomes.
+Sidecar hooks export `state.sqlite` and `before.sqlite` via SQLite's backup API (including committed WAL data), and the verifier attaches the earlier snapshot as `before` for preservation queries; missing/corrupt snapshots or invalid SQL abort verification rather than scoring zero. Because verifiers run separately from the agent container, verifier installs and filesystem writes can't alter later agent steps—preserve this separation in any custom adapter.
 
-Live state persists across steps. A new trial starts from the immutable seed. Verifiers run separately from the agent environment, so verifier dependency installation or filesystem writes cannot alter later agent steps. Custom adapters must preserve this separation.
-
-See [scoring](#scoring) for response checks and probe behavior, [state stores](domains.md#sqlite-state-stores) for database contracts, and [troubleshooting](generation.md#troubleshooting) for failures.
+See [scoring](#scoring) for response checks and probe behavior, [state stores](domains.md#sqlite-state-stores) for database contracts, and [troubleshooting](#troubleshooting) for failures.
 
 ### Compatibility
 
-Use matching domain code and runtime artifacts when generating, qualifying, and converting a dataset. Store schema compatibility is the caller's responsibility. Keep the model configurations, package versions, wheels or image references, and complete run artifacts with benchmark records.
-
-Saved stages reuse generated values; they do not guarantee identical outputs from a fresh model run. Package digests identify converted content, not future model behavior. Check format compatibility before reusing datasets after an upgrade.
+Use matching domain code and runtime artifacts across generation, qualification, and conversion, since store schema compatibility is your responsibility. Keep model configurations, package versions, wheels or image digests, and full run artifacts alongside benchmark records, and check format compatibility before reusing datasets after an upgrade (see [saved-stage invalidation](generation.md#what-invalidates-saved-stages)).
 
 ## Scoring
 
-Harbor runs the evaluated agent. Generated RewardKit checks score the resulting tool state and final response. Qualification runs proposed reference solutions through those checks before benchmarking; it is a separate pass/fail filter.
+When Harbor runs your agent, generated RewardKit checks score each step's final tool state and final response (independently of `qualify`, which only filters candidates before benchmarking).
 
 ### Completion categories
 
-Every completion check must declare one category:
+Every completion check declares one category:
 
 | Category | What it measures |
 | --- | --- |
 | `current_instructions` | Requirements in the current request or ordinary current records. |
 | `memory_application` | Earlier instructions or learned lessons not supplied in the current request. |
 
-Requirements that mix these sources are split into separate checks. SQL checks also declare `role`: `outcome` or `invariant`. Role and category are independent. For example, preserving a document because of an earlier instruction is a memory-application invariant.
+Requirements that mix both sources are split into separate checks. SQL checks also declare an independent `role` (`outcome` or `invariant`)—for example, preserving a document because of an earlier instruction is a `memory_application` invariant.
 
-Within each category, check weights determine a weighted mean. When both categories are present, each contributes 50% of the step's overall `reward`, regardless of check counts or total weights. With one category, that category's score is the step reward. Empty categories emit no step-level score.
-
-For example, a current-instructions score of 1.0 and a memory-application score of 0.5 produce a step reward of 0.75. Adding more current-instructions checks does not increase that category's share of the overall reward.
+Within each category, check weights compute a weighted mean. When both categories exist on a step, each contributes 50% of the step's `reward` regardless of check count or total weight (for example, `1.0` on `current_instructions` and `0.5` on `memory_application` gives `0.75`, even if `current_instructions` has more checks). When only one category is present, its score is the step reward, and empty categories emit no step-level score.
 
 ### Scores across steps
 
-Converted tasks use Harbor's `multi_step_reward_strategy = "mean"`. Harbor averages step rewards for the task reward.
-
-For task-level category metrics, Harbor treats a missing category as zero. If two steps score 1.0 and absent for `memory_application`, the task-level category metric is 0.5, not 1.0. It therefore reflects both performance and category prevalence. This does not change each step's overall reward rule above.
-
-Compare category metrics with their coverage across steps. Do not interpret a missing category as evidence that the agent failed a memory requirement.
+Converted tasks use Harbor's `multi_step_reward_strategy = "mean"` to average step rewards into the task reward. However, for task-level category metrics, Harbor treats a step where a category is absent as `0`—so a two-step task where `memory_application` scores `1.0` on step 2 and is absent on step 1 reports a task-level category metric of `0.5`, reflecting both performance and prevalence without changing the step reward rules above. Always pair task-level category metrics with step coverage so an absent category isn't misread as a failed memory requirement.
 
 ### Checks and evidence
 
@@ -429,8 +418,6 @@ Start with the CLI error and the path it reports. Keep the complete run director
 
 ### Replace outputs safely
 
-`qualify --overwrite` replaces the qualification run and its evidence. It does not regenerate source candidates. `convert --overwrite` replaces the output package after the replacement is prepared; it does not merge packages.
-
-Choose a new output directory when you need to retain the previous result for comparison. [Generation overwrite](generation.md#resume-safely) has a separate scope.
+Use a new output directory whenever you want to keep a previous run for comparison. Otherwise, `qualify --overwrite` replaces the qualification run and its evidence (leaving source candidates untouched), while `convert --overwrite` swaps in the new Harbor package once preparation finishes without merging existing tasks; [generation overwrite](generation.md#resume-safely) has its own scope.
 
 For a support request, include the [reproduction details](generation.md#report-a-reproducible-problem) and review trial evidence before sharing it.

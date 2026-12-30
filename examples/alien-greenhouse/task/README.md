@@ -1,12 +1,10 @@
 # Two Species, One Damage-Free Display
 
-This directory contains one complete, three-session Harbor task for the bundled tutorial domain. It teaches how an agent can learn private environment rules through experiments and apply those rules in later sessions.
-
-The plants and their behavior are fictional. This simplified domain teaches task design, persistent tool state, and memory use.
+This directory contains one complete, three-session Harbor task for the bundled Alien Greenhouse tutorial domain, showing how an agent learns hidden species light rules through experiments and applies them across later sessions.
 
 ## Read the task
 
-[task.toml](task.toml) defines the environment and three ordered steps. Each session continues from the preceding session's plant state.
+[task.toml](task.toml) defines the environment and three ordered steps, with plant state carrying forward across sessions:
 
 | Session | Agent work | Knowledge used later |
 | --- | --- | --- |
@@ -14,11 +12,9 @@ The plants and their behavior are fictional. This simplified domain teaches task
 | [2](steps/002-grow-a-safe-neralis-and-investigate-pavoa/instruction.md) | Grow a fresh Neralis without damage and compare treatments on Pavoa spares. | The safe light setting at each stage for both species. |
 | [3](steps/003-grow-the-damage-free-two-species-display/instruction.md) | Grow one fresh display plant of each species without damage. | Both rules, applied together on the shared clock. |
 
-The tools expose current plant state and immediate treatment feedback. `advance_time` treats every growing plant on the shared clock. A wrong light setting causes permanent damage. Two wrong treatments kill a plant. Stored seeds remain safe until planted.
+Each call to `advance_time` treats every growing plant on the shared clock (stored seeds stay safe until planted), where a wrong light setting adds permanent damage and a second mistake kills the plant.
 
-An agent can inspect current plants with `list_plants`, but no tool returns past treatment history. Current state does not contain the complete sequence of experiments. The agent must retain the observations or the rules that those observations support. Remaining spare plants can permit new experiments, so fresh context does not guarantee failure.
-
-When evaluating memory, run the complete sequence in each configuration. Let each agent produce its own experiment history. Compare fresh context with retained context or an explicit memory system. Keep other settings equal and inspect tool actions as well as scores. A persistent workspace can provide another route to retain information.
+Because `list_plants` shows only current plant state and no tool returns past treatment history, the agent must remember earlier observations or the rules they imply—though remaining spare plants still allow fresh experiments, so a fresh-context agent can sometimes recover at extra cost. To evaluate a memory system on this sequence, run all three sessions under matched configurations (fresh context vs. memory or retained history) and compare both tool actions and scores; see [measure the benefit of earlier experience](../../../docs/evaluation.md#measure-the-benefit-of-earlier-experience).
 
 ## Inspect the Harbor task
 
@@ -29,17 +25,15 @@ The package contains:
 - `steps/*/tests/`: SQL checks, response checks, and diagnostic memory probes.
 - `steps/*/solution/`: the reference tool calls and response for each session.
 
-The initial database, tests, and reference solutions contain private answers. Harbor gives the evaluated agent the instructions and public tools. Keep private files outside the agent's workspace.
+Harbor exposes only the instructions and public tools to the evaluated agent—keep the initial database, tests, and reference solutions outside the agent's workspace because they contain private answers.
 
-SQL checks inspect treatment observations and plant state. They check controlled comparisons, stored plants, and damage-free targets. Response checks grade the agent's reported evidence and conclusions. Memory probes describe the knowledge to retain; they are diagnostic.
+SQL checks verify controlled comparisons, preserved seeds, and damage-free targets across observation and plant state, while response checks grade the agent's reported evidence and conclusions (memory probes are diagnostic only). Light settings carry across clock steps and sessions so agents can reuse an existing setting, though session 2's Pavoa checks require fresh treatment observations recorded after session 2 begins.
 
-Light settings persist across clock steps and sessions. Agents can reuse an existing setting. Session-two Pavoa checks require new treatment observations after that session's start; earlier experiments do not satisfy the comparison requirements.
-
-The reference solution is one valid plan. The checks also accept fewer experimental plants and staggered planting when those plans satisfy the instructions. A successful reference replay does not prove that every valid plan passes or that an agent needs memory to succeed.
+The reference solution is just one valid plan—checks also accept fewer experimental plants or staggered planting as long as they satisfy the instructions (see [qualification results](../../../docs/evaluation.md#read-the-result) for what a passing oracle replay covers).
 
 ## Prepare the runtime
 
-Run these commands from the repository root. Use Python 3.12 or 3.13 and Docker Engine with Compose and buildx. Build the library wheel from this checkout and copy it into the generated Docker build contexts. Git ignores these wheel copies.
+From the repository root (with Python 3.12 or 3.13 and Docker Engine with Compose and buildx), build a wheel for your current checkout into a clean wheel directory and copy it into the MCP and verifier build contexts (Git ignores these copies):
 
 ```bash
 uv sync --frozen --group dev
@@ -51,7 +45,7 @@ for context in examples/alien-greenhouse/task/environment/mcp/greenhouse/context
 done
 ```
 
-Use a wheel directory that contains only the wheel for your current source version. The MCP service and SQL verifier use the same wheel.
+Keep only your current checkout's wheel in `artifacts/tutorial-task/wheels` so both the MCP service and SQL verifier install the same build.
 
 ## Run with Harbor
 
