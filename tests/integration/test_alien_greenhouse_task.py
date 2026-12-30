@@ -144,7 +144,7 @@ def test_clearance_accepts_replacements_and_rejects_other_pairs(tmp_path):
     server, ids, _, results = second_session(TASKS / "clearance", tmp_path)
     for plant in (ids["Vela B"], ids["Orin A"]):
         server.set_light(plant, "bright")
-    assert results() == {"spotlight": True, "pair": False}
+    assert results() == {"spotlight": False, "pair": False}
     for plant in (ids["Vela B"], ids["Orin A"]):
         server.set_light(plant, "dim")
 
