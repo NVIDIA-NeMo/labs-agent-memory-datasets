@@ -33,10 +33,16 @@ jobs:
       - name: Check lint, formatting, and lockfile
         run: uv run --frozen pre-commit run --all-files
       - name: Audit project dependencies
+        shell: bash
         run: |
-          # We don't use the affected Pillow ImageMath operations. Resume checking this advisory when a fix ships.
-          uv audit --locked --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
-          uv audit --no-dev --resolution lowest-direct --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
+          exceptions=(
+            # We don't use the affected Pillow ImageMath operations.
+            --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
+            # Data Designer requires PyArrow <25. The Brotli fix landed in 26.0.1.
+            --ignore GHSA-9v8h-qqgm-4m35
+          )
+          uv audit --locked "${exceptions[@]}"
+          uv audit --no-dev --resolution lowest-direct "${exceptions[@]}"
 
   test:
     name: Python ${{ matrix.python-version }} ${{ matrix.suite }} tests
