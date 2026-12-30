@@ -12,7 +12,7 @@ This directory contains one complete, three-session Harbor task for the bundled 
 | [2](steps/002-grow-a-safe-neralis-and-investigate-pavoa/instruction.md) | Grow a fresh Neralis without damage and compare treatments on Pavoa spares. | The safe light setting at each stage for both species. |
 | [3](steps/003-grow-the-damage-free-two-species-display/instruction.md) | Grow one fresh display plant of each species without damage. | Both rules, applied together on the shared clock. |
 
-Each call to `advance_time` treats every growing plant on the shared clock (stored seeds stay safe until planted), where a wrong light setting adds permanent damage and a second mistake kills the plant.
+The tools expose current plant state and immediate treatment feedback. Each morning, the agent sets the light for every growing plant to `dim` or `bright`. Once all growing plants have light, `advance_time()` treats them together and advances the clock by one day. The lights in treated chambers switch off overnight. A wrong light setting causes permanent damage. Two wrong treatments kill a plant. Stored seeds remain safe until planted.
 
 Because `list_plants` shows only current plant state and no tool returns past treatment history, the agent must remember earlier observations or the rules they imply—though remaining spare plants still allow fresh experiments, so a fresh-context agent can sometimes recover at extra cost. To evaluate a memory system on this sequence, run all three sessions under matched configurations (fresh context vs. memory or retained history) and compare both tool actions and scores; see [measure the benefit of earlier experience](../../../docs/evaluation.md#measure-the-benefit-of-earlier-experience).
 
@@ -27,8 +27,7 @@ The package contains:
 
 Harbor exposes only the instructions and public tools to the evaluated agent—keep the initial database, tests, and reference solutions outside the agent's workspace because they contain private answers.
 
-SQL checks verify controlled comparisons, preserved seeds, and damage-free targets across observation and plant state, while response checks grade the agent's reported evidence and conclusions (memory probes are diagnostic only). Light settings carry across clock steps and sessions so agents can reuse an existing setting, though session 2's Pavoa checks require fresh treatment observations recorded after session 2 begins.
-
+SQL checks verify controlled comparisons, preserved seeds, and damage-free targets across observation and plant state, while response checks grade the agent's reported evidence and conclusions (memory probes are diagnostic only). Session 2's Pavoa checks require fresh treatment observations recorded after session 2 begins.
 The reference solution is just one valid plan—checks also accept fewer experimental plants or staggered planting as long as they satisfy the instructions (see [qualification results](../../../docs/evaluation.md#read-the-result) for what a passing oracle replay covers).
 
 ## Prepare the runtime

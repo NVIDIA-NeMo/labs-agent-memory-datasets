@@ -84,7 +84,7 @@ def test_oracle_replays_live_tools_and_records_each_step(live_greenhouse, tmp_pa
     assert tool_calls[0].tool_call_id == "call_1"
     observed = json.loads(first.steps[1].observation.results[0].content)
     plants = json.loads(observed["content"][0]["text"])["plants"]
-    assert next(p for p in plants if p["id"] == plant_id)["light"] == "dim"
+    assert next(p for p in plants if p["id"] == plant_id)["light"] == "off"
     assert first.steps[-1].message == "A1 now has bright light."
     assert evaluate_query(
         path,
@@ -119,7 +119,7 @@ def test_tool_failure_stops_replay_and_records_actual_observation(
         )
     assert "Oracle MCP call failed" in "".join(traceback.format_exception(error.value))
     assert evaluate_query(
-        path, "SELECT COUNT(*)=1 FROM plants WHERE name='A1' AND light='dim'"
+        path, "SELECT COUNT(*)=1 FROM plants WHERE name='A1' AND light='off'"
     )
     trajectory = Trajectory.model_validate_json(destination.read_text())
     assert len(trajectory.steps) == 2
