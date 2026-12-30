@@ -44,7 +44,7 @@ def notes_config(notes_definition, stage_model_setup):
             scenario_prompt="Describe a {{ scenario_kind }} record review.\n\n{{ record_note }}",
             task_generation_hint="TASK-HINT: review the supplied notes.",
             verifier_generation_hint="VERIFIER-HINT: check requested note changes.",
-            environment_rules="PRIVATE-RULE: processing takes {{ delay_days }} days. Routine records bypass the processing delay. The agent must infer this behavior from history. Scenario: {{ scenario_description }}.",
+            environment_rules="PRIVATE-RULE: processing takes 4 days. Routine records bypass the processing delay. The agent must infer this behavior from history.",
             environment_dynamics_hint=(
                 '{% for note in tool_state["notes"]["notes"] %}'
                 "{{ note.value }}"
@@ -86,13 +86,8 @@ def notes_row(task_blueprint):
 
 
 @pytest.fixture
-def expected_runtime_rules(notes_row):
-    return (
-        f"PRIVATE-RULE: processing takes {notes_row['delay_days']} days. "
-        "Routine records bypass the processing delay. "
-        "The agent must infer this behavior from history. "
-        f"Scenario: {notes_row['scenario_description']}."
-    )
+def expected_runtime_rules(notes_config):
+    return notes_config.domain.environment_rules
 
 
 @pytest.fixture

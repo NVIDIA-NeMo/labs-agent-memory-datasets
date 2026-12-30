@@ -27,11 +27,11 @@ Each `McpServerDefinition` connects the server, its generation model, and its ru
 
 | Field | Available template inputs | Purpose |
 | --- | --- | --- |
-| `environment_rules` | Sampled inputs and `scenario_description`; not generated state or tasks | Private rules for blueprint and task construction and review, state creation, completion checks, and reference planning. |
+| `environment_rules` | None (static text; no Jinja templating) | Private rules describing how the environment operates for scenario, blueprint, and task construction and review, state creation, completion checks, and reference planning. |
 | Server `state_generation_hint` | Row inputs, `blueprint`, and `scenario_description`; not `tool_state` | Guidance for that server's initial-state generator. |
 | `environment_dynamics_hint` | Row inputs and current `tool_state` | Private guidance for checks and reference planning after state exists. |
 
-All three support Data Designer Jinja templates. The [greenhouse definition](../src/nemo_memory_datasets/domains/example/alien_greenhouse/domain.py) describes its transitions in `environment_rules` and reads each generated species' requirements in `environment_dynamics_hint`; see the [quickstart tutorial](tutorial.md#separate-private-guidance-from-public-evidence) for the full public/private boundary.
+`state_generation_hint` and `environment_dynamics_hint` support Data Designer Jinja templates, while `environment_rules` is static text supplied from scenario generation onward. The [greenhouse definition](../src/nemo_memory_datasets/domains/example/alien_greenhouse/domain.py) describes its transitions in `environment_rules` and reads each generated species' requirements in `environment_dynamics_hint`; see the [quickstart tutorial](tutorial.md#separate-private-guidance-from-public-evidence) for the full public/private boundary.
 
 For a domain with a simulated calendar, sample the initial business date as a domain input. Use the sampled date in the scenario prompt and initial-state guidance. Use the same value to set the calendar during [seed finalization](#generation-and-deterministic-finalization). Define which tool actions advance the date.
 

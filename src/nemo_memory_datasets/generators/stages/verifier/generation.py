@@ -316,9 +316,7 @@ def build_verifier_stage(config: GenerationConfig) -> Stage:
                 DATASET_TASK_COLUMN,
                 TOOL_STATE_COLUMN,
                 CHECKS_COLUMN,
-                *template_inputs(
-                    domain.environment_rules, domain.environment_dynamics_hint
-                ),
+                *template_inputs(domain.environment_dynamics_hint),
             ],
             model_aliases=[model.alias],
             run_config=config.run_config,

@@ -374,7 +374,11 @@ def test_private_context_reaches_checks_and_reference_planning(
 ):
     stage = build_verifier_stage(notes_config)
     checks = stage.builder.get_column_config("verifier_checks")
-    assert {"scenario_description", "tool_state"} <= set(checks.required_columns)
+    assert {"blueprint", "dataset_task", "tool_state"} <= set(checks.required_columns)
+    assert "scenario_description" not in checks.required_columns
+    oracles_column = stage.builder.get_column_config("verifier_oracles")
+    assert "scenario_description" not in oracles_column.required_columns
+    assert "delay_days" not in oracles_column.required_columns
     task = DatasetTask.from_generated(
         generated_task,
         title="Review records",

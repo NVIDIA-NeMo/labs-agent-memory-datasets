@@ -7,6 +7,7 @@ from nemo_memory_datasets.prompts import (
     GLOBAL_EXECUTION_MODEL,
     format_memory_dependency_source_description_lookup,
     format_prompt_section,
+    private_guidance_prompt,
 )
 
 
@@ -47,13 +48,26 @@ Return only the concise scenario brief.
 """
 
 
-def build_scenario_prompt(domain_prompt: str) -> str:
+def build_scenario_prompt(
+    domain_prompt: str,
+    *,
+    environment_rules: str | None = None,
+) -> str:
     """Compose domain guidance with the shared scenario-stage boundary."""
-    return "\n\n".join(
+    sections = [
+        format_prompt_section("Background", SCENARIO_GENERATION_BACKGROUND),
+        format_prompt_section("Global Execution Model", GLOBAL_EXECUTION_MODEL),
+        format_prompt_section("Domain scenario guidance", domain_prompt),
+    ]
+    if environment_rules:
+        sections.append(
+            format_prompt_section(
+                "Private runtime rules",
+                private_guidance_prompt(environment_rules),
+            )
+        )
+    sections.extend(
         (
-            format_prompt_section("Background", SCENARIO_GENERATION_BACKGROUND),
-            format_prompt_section("Global Execution Model", GLOBAL_EXECUTION_MODEL),
-            format_prompt_section("Domain scenario guidance", domain_prompt),
             format_prompt_section(
                 "Memory dependency source: {{ memory_dependency_source }}",
                 SCENARIO_MEMORY_DEPENDENCY_SOURCE,
@@ -64,3 +78,4 @@ def build_scenario_prompt(domain_prompt: str) -> str:
             ),
         )
     )
+    return "\n\n".join(sections)

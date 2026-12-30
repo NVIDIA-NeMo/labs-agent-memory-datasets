@@ -121,7 +121,7 @@ Read the complete [domain definition](../src/nemo_memory_datasets/domains/exampl
 | `input_columns` | Native Data Designer columns that vary the scenario. |
 | `scenario_prompt` | Uses sampled inputs to describe the learning exercise. |
 | `task_generation_hint` | Guides feasible tasks, fresh later targets, and source-specific sequences. |
-| `environment_rules` | Upfront information about how the environment operates. |
+| `environment_rules` | Static upfront description of how the environment operates, supplied from scenario generation onward. |
 | `environment_dynamics_hint` | Relevant details drawn from generated state for downstream generation and verification. |
 | `verifier_generation_hint` | Guides the construction of completion checks. |
 | `mcp_servers` | Binds the server, generation model, runtime wheel, and initial-state guidance. |
@@ -156,7 +156,7 @@ You can define a domain in a separate Python package using the same public inter
 
 ### Separate private guidance from public evidence
 
-`environment_rules` lets a domain author explain how the environment operates upfront during generation. This context helps the pipeline construct tasks consistent with the runtime. In the greenhouse, it describes growth transitions, damage, and the fixed species requirements.
+`environment_rules` is a static string that lets a domain author explain how the environment operates upfront during generation, starting from scenario generation. This context helps the pipeline construct scenarios and tasks consistent with the runtime. In the greenhouse, it describes growth transitions, damage, and the fixed species requirements.
 
 `environment_dynamics_hint` injects relevant information from generated tool state into downstream generation and verification. The greenhouse uses it to associate each generated species name with its actual requirements:
 

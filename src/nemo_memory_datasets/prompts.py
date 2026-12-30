@@ -4,6 +4,7 @@
 """Shared prompt formatting helpers."""
 
 from collections.abc import Sequence
+import json
 from typing import Any, Literal, overload
 
 from data_designer.config.utils.io_helpers import serialize_data
@@ -28,14 +29,14 @@ Mutations to the stateful tool environment persist across sessions. If a later t
 """
 
 
-def format_prompt_section(title: str, body: str) -> str:
+def format_prompt_section(title: str, body: str, *, level: int = 2) -> str:
     """Format a titled Markdown prompt section."""
-    return f"## {title}\n\n{body}"
+    return f"{'#' * level} {title}\n\n{body}"
 
 
 def format_prompt_literal(body: str) -> str:
     """Protect static prompt context from Jinja interpretation."""
-    return f"{{% raw %}}\n{body}\n{{% endraw %}}"
+    return f"{{{{ {json.dumps(body, ensure_ascii=False)} }}}}"
 
 
 def template_inputs(*templates: str | None) -> list[str]:
@@ -52,15 +53,23 @@ def template_inputs(*templates: str | None) -> list[str]:
 def private_guidance_prompt(
     environment_rules: str | None, environment_dynamics_hint: str | None = None
 ) -> str:
-    """Format private guidance and preserve Jinja fields for Data Designer."""
+    """Format private guidance with literal environment rules and Jinja dynamics."""
     sections = []
     if environment_rules:
         sections.append(
-            f"### Environment rules\n\nUse these rules about how the environment operates to guide task creation.\n\n{environment_rules}"
+            format_prompt_section(
+                "Environment rules",
+                f"Use these rules about how the environment operates to guide generation.\n\n{format_prompt_literal(environment_rules)}",
+                level=3,
+            )
         )
     if environment_dynamics_hint:
         sections.append(
-            f"### Current environment dynamics\n\nThis guidance describes the current generated state. Use these values when planning reference actions and writing completion checks.\n\n{environment_dynamics_hint}"
+            format_prompt_section(
+                "Current environment dynamics",
+                f"This guidance describes the current generated state. Use these values when planning reference actions and writing completion checks.\n\n{environment_dynamics_hint}",
+                level=3,
+            )
         )
     return "\n\n".join([PRIVATE_CONTEXT_PREAMBLE, *sections]) if sections else ""
 

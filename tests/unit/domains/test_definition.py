@@ -8,14 +8,34 @@ import pytest
 from nemo_memory_datasets.domains import DomainDefinition
 
 
-def test_early_rules_reject_generated_state():
-    with pytest.raises(ValueError, match="environment_dynamics_hint"):
+@pytest.mark.parametrize(
+    ("template", "field"),
+    [
+        ("{{ tool_state }}", "tool_state"),
+        ("{{ scenario_description }}", "scenario_description"),
+        ("{{ delay_days }}", "delay_days"),
+        ("{% if delay_days %}check{% endif %}", "delay_days"),
+    ],
+)
+def test_environment_rules_reject_jinja_fields(template, field):
+    with pytest.raises(ValueError, match=f"environment_rules.*{field}"):
         DomainDefinition(
             name="notes",
             input_columns=(),
             scenario_prompt="Describe a record review.",
-            environment_rules="{{ tool_state }}",
+            environment_rules=template,
         )
+
+
+def test_environment_rules_accept_static_text_with_json_braces():
+    rules = 'Transport rates: {"freight": {"standard": {"transit_days": 3}}}.'
+    domain = DomainDefinition(
+        name="notes",
+        input_columns=(),
+        scenario_prompt="Describe a record review.",
+        environment_rules=rules,
+    )
+    assert domain.environment_rules == rules
 
 
 @pytest.mark.parametrize(
