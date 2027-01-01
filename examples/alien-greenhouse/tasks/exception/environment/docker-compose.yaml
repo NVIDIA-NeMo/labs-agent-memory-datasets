@@ -1,0 +1,40 @@
+services:
+  main:
+    depends_on:
+      mcp-greenhouse:
+        condition: service_healthy
+  mcp-greenhouse:
+    command:
+    - python
+    - -m
+    - nemo_memory_datasets.domains.example.alien_greenhouse.tool_servers.server
+    - --initial-state-file
+    - /initial-state/greenhouse/state.sqlite
+    - --state-file
+    - /shared/greenhouse/state.sqlite
+    - --transport
+    - streamable-http
+    - --host
+    - 0.0.0.0
+    - --port
+    - '8000'
+    - --allowed-host
+    - mcp-greenhouse:*
+    volumes:
+    - type: bind
+      source: ./initial-state/greenhouse
+      target: /initial-state/greenhouse
+      read_only: true
+    healthcheck:
+      test:
+      - CMD
+      - python
+      - -c
+      - import socket; socket.create_connection(('127.0.0.1', 8000), 2)
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 90s
+    build:
+      context: ./mcp/greenhouse/context
+      dockerfile: Dockerfile

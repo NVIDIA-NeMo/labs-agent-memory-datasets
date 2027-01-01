@@ -1,0 +1,47 @@
+{
+  "calls": [
+    {
+      "server": "greenhouse",
+      "tool": "list_plants",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "plant_seed",
+      "arguments": {
+        "plant_id": "4ccd3453-70f4-5476-b459-11c7f6f4f622"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "4ccd3453-70f4-5476-b459-11c7f6f4f622",
+        "light": "dim"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "advance_time",
+      "arguments": {}
+    },
+    {
+      "server": "greenhouse",
+      "tool": "set_light",
+      "arguments": {
+        "plant_id": "4ccd3453-70f4-5476-b459-11c7f6f4f622",
+        "light": "bright"
+      }
+    },
+    {
+      "server": "greenhouse",
+      "tool": "advance_time",
+      "arguments": {}
+    }
+  ],
+  "response": "Vela C3 is blooming without damage. The other seven Vela seeds remain stored.",
+  "instruction": "Grow the Vela we chose for the exhibition to bloom without damage. Keep all other Vela seeds stored. Vela needs dim light as a seed and bright as a sprout.",
+  "servers": {
+    "greenhouse": "http://mcp-greenhouse:8000/mcp"
+  }
+}

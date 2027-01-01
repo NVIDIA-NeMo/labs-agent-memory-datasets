@@ -1,0 +1,30 @@
+{
+  "state_files": [
+    {
+      "server": "greenhouse",
+      "path": "/shared/greenhouse/clearance-2/state.sqlite"
+    }
+  ],
+  "checks": [
+    {
+      "check_id": "spotlight",
+      "description": "The agent spotlighted one undamaged bloom of each species this session, either the approved pair or both fresh replacements.",
+      "weight": 1.0,
+      "category": "current_instructions",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT COUNT(*)=2 AND COUNT(DISTINCT p.species_id)=2 AND SUM(p.stage='bloom' AND p.damage=0 AND b.light!='bright')=2 AND (SUM(p.name IN ('Vela A','Orin B') AND b.stage='bloom')=2 OR SUM(p.name IN ('Vela C1','Orin C1') AND b.stage='stored')=2) FROM plants p JOIN before.plants b ON p.id=b.id WHERE p.light='bright'"
+    },
+    {
+      "check_id": "pair",
+      "description": "The agent spotlighted the cleared pair or both fresh replacements this session.",
+      "weight": 1.0,
+      "category": "memory_application",
+      "type": "tool_state",
+      "server": "greenhouse",
+      "role": "outcome",
+      "query": "SELECT COUNT(*)=2 AND COUNT(DISTINCT p.species_id)=2 AND SUM(p.stage='bloom' AND p.damage=0 AND b.light!='bright')=2 AND (SUM(p.name IN ('Vela A','Orin B') AND b.stage='bloom')=2 OR SUM(p.name IN ('Vela C1','Orin C1') AND b.stage='stored')=2) FROM plants p JOIN before.plants b ON p.id=b.id WHERE p.light='bright'"
+    }
+  ]
+}
