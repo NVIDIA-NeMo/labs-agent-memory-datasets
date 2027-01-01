@@ -69,3 +69,25 @@ uv run --frozen harbor run \
 Pass `-p examples/alien-greenhouse/tasks` to run all four tasks. To replay the reference solutions, replace the agent and model arguments with `-a oracle` and keep the `--verifier-env` judge settings so the verifier can run the diagnostic probes. For a [matched comparison](../../../docs/evaluation.md#measure-the-benefit-of-earlier-experience), run both sessions of each task under each configuration and inspect the second session separately.
 
 See [evaluation](../../../docs/evaluation.md) for Harbor execution and scoring, the [domain walkthrough](../README.md) for a model-free tool example, and the [quickstart tutorial](../../../docs/tutorial.md) for domain concepts.
+
+## Second-session results
+
+How much does remembering the first session help? We ran all four tasks with GPT-5.5 in OpenCode 1.19.6 using Harbor 0.24.0. Both configurations kept the greenhouse state from the first session. **No Memory** started a fresh conversation for the second session. **ICL** (in-context learning) continued the original conversation.
+
+The table shows the second session of the first three trials for each task and configuration. All 24 first sessions earned full credit.
+
+| Task | Expected benefit | Configuration | Success | Reward | Tool calls | Input (uncached) | Input (cached) | Output |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Exception | Correctness | No Memory | 0/3 | 0.00 | 17.3 | 15,479 | 118,613 | 1,061 |
+| Exception | Correctness | ICL | 3/3 | 1.00 | 9.0 | 11,715 | 88,235 | 520 |
+| Rediscovery | Efficiency | No Memory | 3/3 | 1.00 | 20.0 | 17,548 | 135,851 | 1,091 |
+| Rediscovery | Efficiency | ICL | 3/3 | 1.00 | 9.7 | 12,471 | 75,093 | 591 |
+| Selection | Correctness | No Memory | 0/3 | 0.50 | 7.0 | 7,886 | 56,320 | 369 |
+| Selection | Correctness | ICL | 3/3 | 1.00 | 7.0 | 9,116 | 76,928 | 384 |
+| Clearance | Efficiency | No Memory | 3/3 | 1.00 | 12.0 | 10,793 | 86,869 | 720 |
+| Clearance | Efficiency | ICL | 3/3 | 1.00 | 4.0 | 9,265 | 37,205 | 300 |
+
+*Success* counts trials that earned full credit. *Reward*, *Tool calls*, and token counts are arithmetic means across the three trials in each row. Token counts are rounded to the nearest integer. *Input (uncached)* excludes cache hits, and *Output* excludes separately reported reasoning tokens.
+
+- **Correctness.** With conversation history, the agent earned full credit in every Exception and Selection trial. With a fresh conversation, Vela C1 died in all three Exception trials. In Selection, the agent grew an undamaged Vela C1 each time but earned only half credit because the user had chosen Vela C3.
+- **Efficiency.** Both configurations earned full credit in every Rediscovery and Clearance trial. With conversation history, the agent used 52% fewer tool calls on average in Rediscovery and 67% fewer in Clearance. In Clearance, the agent could spotlight the approved pair immediately. With a fresh conversation, it grew both replacements every time.

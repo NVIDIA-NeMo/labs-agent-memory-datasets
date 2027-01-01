@@ -4,7 +4,7 @@ Alien Greenhouse is a simplified tutorial domain used to teach domain concepts. 
 
 Two fictional plant species react differently to `dim` and `bright` light at each growth stage. The agent experiments on spare seeds, infers the hidden rules from observations, and applies them to fresh seeds later.
 
-The [four Harbor tasks](tasks/README.md) illustrate how remembering an earlier observation or user decision can prevent a mistake or save work. Each task has two sessions, an initial database, completion checks, and a reference solution. To try the tools directly, follow the [model-free walkthrough](#try-the-tools-without-a-model).
+The [four Harbor tasks](tasks/README.md) illustrate how remembering an earlier observation or user decision can prevent a mistake or save work. Each task has two sessions, an initial database, completion checks, and a reference solution. See the [second-session results](tasks/README.md#second-session-results) to compare runs with and without conversation history, or follow the [model-free walkthrough](#try-the-tools-without-a-model) to try the tools directly.
 
 ## Install
 
